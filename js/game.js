@@ -237,8 +237,8 @@ function dropLoot(id, n, x, z) {
 const NPCS = [
   { id: 'granddad', name: 'Granddad', x: 372, z: 277, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
     chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
-  { id: 'dusty', name: 'Dusty', x: 354, z: 260, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, brim: true },
-    chat: "Need tools? I buy fish, logs, hides, about anything.", examine: 'Runs the shop. Buys and sells.' },
+  { id: 'adam', name: 'Adam', x: 305, z: 279, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
+    chat: "Need tools? I keep spares, and I'll buy fish, logs, hides, about anything.", examine: 'The ranch hand. He keeps the whole place running.' },
   { id: 'mark', name: 'Mark', x: 614, z: 321, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
     chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
   { id: 'ranger', name: 'Ranger Hale', x: 432, z: 60, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
@@ -292,6 +292,11 @@ function populate() {
   for (const p of world.props) {
     if (p.type === 'firering') {
       addEnt({ type: 'cook', name: 'Fire ring', x: p.x, z: p.z, r: 1.3, h: 1.0, reach: 3.4, model: M.makeFire(), examine: 'A campfire in a ring of river stones.' });
+    } else if (p.type === 'adamhouse') {
+      // the hoop stands at the far end of the concrete pad in front of Adam's house
+      const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
+      addEnt({ type: 'thing', prop: 'hoop', name: 'Basketball hoop', x: p.x + 2 * c + 12.3 * s, z: p.z - 2 * s + 12.3 * c,
+               r: 1.3, h: 3.6, reach: 7, examine: "Adam's hoop. The net is long gone." });
     } else if (p.caption) {
       addEnt({ type: 'thing', prop: p.type, name: { bell: 'Dinner bell', birdhouse: 'Martin house', sign: 'Sign', canoe: 'Red canoe',
                carwreck: 'Old car', gate: 'Red gate', swing: 'Swing set' }[p.type] || p.type,
@@ -389,7 +394,7 @@ function optionsFor(t) {
     examine(def.examine);
   } else if (t.type === 'npc') {
     opts.push({ label: `Talk to ${name}`, fn: () => approach(t, t.reach, () => talkTo(t)) });
-    if (t.id === 'dusty') opts.push({ label: `Trade with ${name}`, fn: () => approach(t, t.reach, () => UI.openShop(SHOP)) });
+    if (t.id === 'adam') opts.push({ label: `Trade with ${name}`, fn: () => approach(t, t.reach, () => UI.openShop(SHOP)) });
     examine(t.examine);
   } else if (t.type === 'mob') {
     if (t.def.watch) opts.push({ label: `Watch ${name}`, fn: () => UI.log(t.def.watch) });
@@ -413,9 +418,17 @@ function optionsFor(t) {
     examine(t.examine);
   } else if (t.type === 'thing') {
     if (t.prop === 'bell') opts.push({ label: `Ring ${name}`, fn: () => approach(t, t.reach, () => UI.log('CLANG! CLANG! The dinner bell rings out across the ranch.', 'say')) });
+    if (t.prop === 'hoop') opts.push({ label: `Shoot a basket at ${name}`, fn: () => approach(t, t.reach, () => shootHoop()) });
     opts.push({ label: `Look at ${name}`, fn: () => approach(t, t.reach, () => lookAt(t)) });
   }
   return opts;
+}
+
+function shootHoop() {
+  player.swingT = 0.5;
+  const made = rand() < 0.45, n = state.counts.baskets = (state.counts.baskets || 0) + (made ? 1 : 0);
+  UI.log(made ? ['Swish!', 'Off the backboard and in!', 'Nothing but rim... and it drops!'][Math.floor(rand() * 3)] + ` That's ${n} made.`
+              : ['Clang. Off the rim.', 'Air ball. Nobody saw that.', 'It rolls around the rim and out.'][Math.floor(rand() * 3)], made ? 'good' : '');
 }
 
 function lookAt(t) {
@@ -583,7 +596,7 @@ function startActivity(type, target) {
     if (toolBonus('rod') < 0) return UI.log('You need a fishing pole.', 'bad');
     UI.log('You cast your line.');
   } else if (type === 'mine') {
-    if (toolBonus('pick') < 0) return UI.log('You need a pickaxe. Dusty sells them at the shop.', 'bad');
+    if (toolBonus('pick') < 0) return UI.log('You need a pickaxe. Adam sells them, over at his house.', 'bad');
     if (target.ore === 'iron_ore' && level('Mining') < 10) return UI.log('You need Mining level 10 for iron.', 'bad');
     if (target.emptyUntil > time) return UI.log('There is nothing left to break off just now.');
     UI.log('You swing your pickaxe at the rock.');
@@ -691,7 +704,7 @@ function killMob(m) {
   for (const [id, chance, lo, hi] of m.def.loot) {
     if (rand() < chance) dropLoot(id, lo ? lo + Math.floor(rand() * (hi - lo + 1)) : 1, m.x, m.z);
   }
-  if (m.kind === 'raccoon' && state.quests.varmints === 1) bump('raccoons', 5, 'That is five raccoons. Go and tell Dusty.');
+  if (m.kind === 'raccoon' && state.quests.varmints === 1) bump('raccoons', 5, 'That is five raccoons. Go and tell Adam.');
   if (m.kind === 'bear' && state.quests.car === 3) { setStage('car', 4); UI.log('Old Blackjack is beaten. Ranger Hale should know.', 'quest'); }
   player.fighting = null;
 }
@@ -802,7 +815,7 @@ function sell(i, all) {
   const s = state.inv[i], id = s.id;
   if (id === 'coins') return;
   const price = sellPrice(id), n = all ? countItem(id) : 1;
-  if (price <= 0) return UI.log("Dusty shakes his head. \"Can't use that.\"", 'say');
+  if (price <= 0) return UI.log("Adam shakes his head. \"Can't use that.\"", 'say');
   if (all) removeItem(id, n); else removeFromSlot(i, 1);
   addItem('coins', price * n);
   UI.log(`You sell ${n > 1 ? n + ' × ' : 'the '}${ITEMS[id].name.toLowerCase()} for ${price * n} coins.`);
@@ -909,14 +922,14 @@ const QUESTS = {
     journal: (s) => s === DONE ? "You proved yourself at Mark's pond." : s ? `Catch 10 fish in Mark's pond: ${Math.min(10, count('markFish'))} of 10.` : "Talk to Mark at his pond, out east.",
   },
   varmints: {
-    npc: 'dusty',
+    npc: 'adam',
     offer: "Raccoons are stripping the pecan orchard, out west past the pasture. They've had half the crop already. Run off five of them and I'll make it worth your while. Mind your fingers, they bite.",
     accept: "I'll deal with the raccoons.",
     remind: () => `${count('raccoons')} of five so far. They're thick around the pecan trees.`,
     ready: () => count('raccoons') >= 5,
     finish() { give('machete'); give('coins', 80); },
     done: "The orchard thanks you. Take this machete, and here's eighty for your trouble.",
-    journal: (s) => s === DONE ? 'You ran the raccoons out of the orchard.' : s ? `Run off 5 raccoons in the pecan orchard: ${Math.min(5, count('raccoons'))} of 5.` : 'Dusty at the shop has a job for someone brave.',
+    journal: (s) => s === DONE ? 'You ran the raccoons out of the orchard.' : s ? `Run off 5 raccoons in the pecan orchard: ${Math.min(5, count('raccoons'))} of 5.` : 'Adam the ranch hand has a job for someone brave. His house is the furthest west.',
   },
   car: {
     npc: 'ranger',
@@ -968,7 +981,7 @@ function talkTo(npc) {
   } else if (next) {
     opts.push({ label: 'Anything else need doing?', fn: () => UI.dialog(npc.name, next[1].offer, [{ label: next[1].accept, fn: () => setStage(next[0], 1) }, { label: 'Not right now.' }]) });
   }
-  if (npc.id === 'dusty') opts.push({ label: "Let's see what you've got.", fn: () => UI.openShop(SHOP) });
+  if (npc.id === 'adam') opts.push({ label: "Let's see what you've got.", fn: () => UI.openShop(SHOP) });
   opts.push({ label: 'Goodbye.' });
   UI.dialog(npc.name, words, opts);
 }

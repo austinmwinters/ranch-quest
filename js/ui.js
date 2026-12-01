@@ -270,7 +270,7 @@ export const UI = {
 
       const done = el('button', 'done', "That's me!");
       done.onclick = () => {
-        look.name = (look.name || '').trim() || 'Ranch Hand';
+        look.name = (look.name || '').trim() || 'Newcomer';
         box.classList.add('hidden');
         onDone();
       };

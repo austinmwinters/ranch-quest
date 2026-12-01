@@ -35,7 +35,7 @@ function limb(w, len, d, hex, x, y, z) {
  *   hatStyle   'cap' | 'cowboy' | 'beanie' | 'none'
  *   beard, glasses                  true / false
  *   height, build                   1 = average (taller / broader above 1)  */
-export const DEFAULT_LOOK = { name: 'Ranch Hand', skin: 0xd9a882, shirt: 0xf2f2ee, pants: 0x3f5f92, hat: 0xb23a32,
+export const DEFAULT_LOOK = { name: 'Newcomer', skin: 0xd9a882, shirt: 0xf2f2ee, pants: 0x3f5f92, hat: 0xb23a32,
   hair: 0x4a3424, hairStyle: 'short', hatStyle: 'cap', beard: false, glasses: false, height: 1, build: 1 };
 
 export function makePerson(look = {}) {

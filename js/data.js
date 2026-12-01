@@ -141,7 +141,7 @@ export const MOBS = {
                 examine: 'A bald eagle. They winter along the river.' },
 };
 
-/* What Dusty sells at the shop: item and price. */
+/* What Adam the ranch hand sells: item and price. */
 export const SHOP = [
   ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
   ['machete', 260], ['bush_hook', 1000],
