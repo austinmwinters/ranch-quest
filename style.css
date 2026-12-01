@@ -47,6 +47,10 @@ button { font: inherit; cursor: pointer; }
 #tabs { display: flex; gap: 4px; margin: 8px 0 6px; }
 #tabs button { flex: 1; padding: 4px 0; font-size: 16px; background: var(--wood-light); border: 2px solid var(--edge); border-radius: 5px; }
 #tabs button.on { background: var(--paper); }
+#tabs #side-hide { flex: 0 0 26px; font-size: 13px; color: var(--paper); }
+#side.collapsed #tab-body { display: none; }
+#side.collapsed #tabs { margin-bottom: 0; }
+#side-show { position: fixed; right: 10px; top: 10px; width: 44px; height: 44px; font-size: 22px; background: var(--wood); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
 #tab-body { min-height: 270px; max-height: calc(100vh - 230px); overflow-y: auto; }
 #tab-body h3 { margin: 2px 0 6px; font-size: 15px; color: var(--gold); font-weight: normal; }
 

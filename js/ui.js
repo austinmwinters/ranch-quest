@@ -20,13 +20,33 @@ export const UI = {
 
   init(game) {
     this.game = game;
-    for (const b of document.querySelectorAll('#tabs button')) {
-      b.onclick = () => { this.tab = b.dataset.tab; this.render(); };
+    for (const b of document.querySelectorAll('#tabs button[data-tab]')) {
+      // Clicking the tab that is already open folds the panel away; clicking any tab opens it.
+      b.onclick = () => {
+        const fold = this.tab === b.dataset.tab && !$('side').classList.contains('collapsed');
+        this.tab = b.dataset.tab;
+        $('side').classList.toggle('collapsed', fold);
+        this.render();
+      };
     }
+    // The ✕ button (or the Tab key) hides the whole panel, map and all.
+    $('side-hide').onclick = () => this.showSide(false);
+    $('side-show').onclick = () => this.showSide(true);
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || e.target.tagName === 'INPUT') return;
+      e.preventDefault();
+      this.showSide($('side').classList.contains('hidden'));
+    });
     // Any click elsewhere closes an open right-click menu.
     window.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) this.closeMenu(); }, true);
     $('shop-close').onclick = () => this.closeShop();
     $('side').addEventListener('contextmenu', (e) => e.preventDefault());
+  },
+
+  showSide(show) {
+    $('side').classList.toggle('hidden', !show);
+    $('side-show').classList.toggle('hidden', show);
+    if (show) $('side').classList.remove('collapsed');
   },
 
   /* ---------------------------------------------------- small readouts */
@@ -102,6 +122,7 @@ export const UI = {
       box.appendChild(row);
     }
     $('shop').classList.remove('hidden');
+    this.showSide(true);                     // you need to see your backpack to sell
     this.tab = 'inv';
     this.render();
   },
@@ -111,7 +132,7 @@ export const UI = {
   /* ------------------------------------------------------ side panels */
   render() {
     const g = this.game, s = g.state, body = $('tab-body');
-    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === this.tab);
+    for (const b of document.querySelectorAll('#tabs button[data-tab]')) b.classList.toggle('on', b.dataset.tab === this.tab);
     body.innerHTML = '';
 
     if (this.tab === 'inv') {
@@ -184,6 +205,7 @@ export const UI = {
         '<b>Arrow keys</b> or A / D turn the camera, W / S tilt it.',
         '<b>Scroll</b> to zoom. Drag with the right button to turn.',
         '<b>Click the map</b> to walk a long way.',
+        'Press <b>Tab</b> or the ✕ to hide this panel. Click an open tab again to fold it up.',
         'Talk to <b>Granddad</b> by the house to get started.',
         'The game saves by itself.',
       ].join('<br><br>')));
