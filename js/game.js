@@ -16,7 +16,7 @@ import { ITEMS, SKILLS, COOKING, FISH, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, x
 import { UI } from './ui.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
-const START = { x: 375, z: 278 };
+const START = { x: 370, z: 281 };
 const DONE = 100;                      // quest stage meaning "finished"
 const WALK_SPEED = 4.6, RUN_SPEED = 8.2;  // metres per second
 const rand = Math.random;
@@ -256,9 +256,9 @@ function dropLoot(id, n, x, z) {
 
 /* --------------------------------------------------------- populate */
 const NPCS = [
-  { id: 'granddad', name: 'Granddad', x: 372, z: 277, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
+  { id: 'granddad', name: 'Granddad', x: 373, z: 283, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
     chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
-  { id: 'adam', name: 'Adam', x: 305, z: 279, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
+  { id: 'adam', name: 'Adam', x: 311, z: 277, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
     chat: "Need tools? I keep spares, and I'll buy fish, logs, hides, about anything.", examine: 'The ranch hand. He keeps the whole place running.' },
   { id: 'mark', name: 'Mark', x: 614, z: 321, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
     chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
@@ -313,11 +313,10 @@ function populate() {
   for (const p of world.props) {
     if (p.type === 'firering') {
       addEnt({ type: 'cook', name: 'Fire ring', x: p.x, z: p.z, r: 1.3, h: 1.0, reach: 3.4, model: M.makeFire(), examine: 'A campfire in a ring of river stones.' });
-    } else if (p.type === 'adamhouse') {
-      // the hoop stands at the far end of the concrete pad in front of Adam's house
-      const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
-      addEnt({ type: 'thing', prop: 'hoop', name: 'Basketball hoop', x: p.x + 2 * c + 12.3 * s, z: p.z - 2 * s + 12.3 * c,
-               r: 1.3, h: 3.6, reach: 7, examine: "Adam's hoop. The net is long gone." });
+    } else if (p.type === 'court') {
+      // the hoop stands on the west side of the concrete slab by Adam's place
+      addEnt({ type: 'thing', prop: 'hoop', name: 'Basketball hoop', x: p.x - 2.05, z: p.z,
+               r: 1.3, h: 3.6, reach: 6, examine: "Adam's hoop. The net is long gone." });
     } else if (p.caption) {
       addEnt({ type: 'thing', prop: p.type, name: { bell: 'Dinner bell', birdhouse: 'Martin house', sign: 'Sign', canoe: 'Red canoe',
                carwreck: 'Old car', gate: 'Red gate', swing: 'Swing set' }[p.type] || p.type,
