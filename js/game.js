@@ -35,7 +35,7 @@ function freshState() {
     xp, hp: 10, inv: Array(24).fill(null),
     gear: { weapon: null, head: null, body: null, hands: null, feet: null },
     style: 'Attack', quests: {}, counts: {}, dogs: [0, 0, 0, 0, 0], places: [],
-    kit: false, x: START.x, z: START.z,
+    kit: false, look: null, x: START.x, z: START.z,
   };
 }
 
@@ -166,6 +166,11 @@ function resize() {
 addEventListener('resize', resize);
 
 function updateCamera() {
+  if (creating) {                           // close-up while building your character
+    camera.position.set(player.x + Math.sin(cam.yaw) * 7, player.y + 2.2, player.z + Math.cos(cam.yaw) * 7);
+    camera.lookAt(player.x - Math.cos(cam.yaw) * 0.8, player.y + 1.0, player.z + Math.sin(cam.yaw) * 0.8);
+    return;
+  }
   const cp = Math.cos(cam.pitch), tx = player.x, ty = player.y + 1.4, tz = player.z;
   camera.position.set(tx + Math.sin(cam.yaw) * cp * cam.dist, ty + Math.sin(cam.pitch) * cam.dist,
                       tz + Math.cos(cam.yaw) * cp * cam.dist);
@@ -197,7 +202,7 @@ const player = { x: state.x, z: state.z, y: 0, h: 1.9, yaw: 0, path: null, pi: 0
                  chase: null, activity: null, fighting: null, attackT: 0, swingT: 0, model: null };
 const ents = [];          // everything clickable except trees
 const marker = M.makeMarker();
-let time = 0, waterMat = null, mapBase = null;
+let time = 0, waterMat = null, mapBase = null, creating = false;
 
 function addEnt(e) {
   e.y = e.onWater ? waterLevel(e.x, e.z) : standY(e.x, e.z);
@@ -411,12 +416,14 @@ const mouse = { x: 0, y: 0, over: false, rightDown: false, dragged: false, lastX
 const keys = {};
 
 function onClick(x, y) {
+  if (creating) return;
   const p = pick(x, y);
   if (p.target) { optionsFor(p.target)[0].fn(); return; }
   if (p.ground) walkTo(p.ground.x, p.ground.z);
 }
 
 function onMenu(x, y) {
+  if (creating) return;
   const p = pick(x, y), opts = p.target ? optionsFor(p.target) : [];
   if (p.ground) opts.push({ label: 'Walk here', fn: () => walkTo(p.ground.x, p.ground.z) });
   UI.menu(x, y, 'Choose', opts);
@@ -452,7 +459,7 @@ canvas.addEventListener('wheel', (e) => {
   cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0022), 7, 90);
   cam.yaw -= e.deltaX * 0.003;
 }, { passive: false });
-addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
 document.getElementById('minimap').addEventListener('click', (e) => {
@@ -918,7 +925,7 @@ function talkTo(npc) {
     state.kit = true;
     give('hatchet'); give('cane_pole'); state.gear.weapon = 'knife';
     refresh();
-    return UI.dialog(npc.name, "There you are! Glad you came out to the ranch. Here: my old hatchet and a cane pole, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.",
+    return UI.dialog(npc.name, `There you are, ${state.look ? state.look.name : 'kid'}! Glad you came out to the ranch. Here: my old hatchet and a cane pole, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.`,
       [{ label: 'Thanks, Granddad. What needs doing?', fn: () => talkTo(npc) }, { label: "I'll have a look around." }]);
   }
   const mine = questsOf(npc.id);
@@ -1037,7 +1044,7 @@ function frame(now) {
   if ((regenT += dt) > 7) { regenT = 0; if (state.hp < maxHp()) { state.hp++; UI.status(state.hp, maxHp(), countItem('coins')); } }
   if ((saveT += dt) > 8) { saveT = 0; saveState(); }
   if ((slowTick += dt) > 0.5) { slowTick = 0; slowUpdate(); }
-  if (++hoverTick % 4 === 0) updateHover();
+  if (++hoverTick % 4 === 0 && !creating) updateHover();
 
   marker.scale.setScalar(1 + Math.sin(time * 6) * 0.12);
   if (waterMat) waterMat.opacity = 0.88 + Math.sin(time * 1.3) * 0.04;
@@ -1051,6 +1058,40 @@ function frame(now) {
     f.el.style.opacity = Math.min(1, (f.life - f.age) * 3);
   }
   renderer.render(scene, camera);
+}
+
+/* (Re)build the player's model from their chosen look. */
+function dressPlayer() {
+  const turn = player.model ? player.model.rotation.y : 0;
+  if (player.model) scene.remove(player.model);
+  player.model = M.makePerson(state.look || {});
+  player.model.rotation.y = turn;
+  player.model.position.set(player.x, player.y, player.z);
+  scene.add(player.model);
+}
+
+/* The "Who are you?" screen. */
+function openCreator() {
+  stopAll();
+  const first = !state.look, look = { ...M.DEFAULT_LOOK, ...(state.look || {}) }, savedCam = { ...cam };
+  state.look = look;
+  creating = true;
+  const hide = (yes) => { for (const e of ents) if (e.model && e.type !== 'cook') e.model.visible = !yes && !e.dead; };
+  hide(true);                                // nobody standing in the way
+  cam.yaw = Math.PI;                         // stand north of the player, looking back at them
+  dressPlayer();
+  player.model.rotation.y = Math.PI;
+  UI.hover('');
+  UI.creator(look, dressPlayer, () => {
+    creating = false;
+    hide(false);
+    Object.assign(cam, savedCam);
+    saveState(); refresh();
+    if (first) {
+      UI.banner('Ranch Quest', 'Talk to Granddad to get started');
+      UI.log(`Welcome to the ranch, ${look.name}. Granddad is waiting just outside the house.`, 'quest');
+    }
+  });
 }
 
 function resetGame() {
@@ -1068,19 +1109,17 @@ async function start() {
 
   const p = nearestFree(state.x, state.z) || START;
   player.x = p.x; player.z = p.z; player.y = standY(p.x, p.z);
-  player.model = M.makePerson();
-  scene.add(player.model, marker);
+  dressPlayer();
+  scene.add(marker);
   marker.visible = false;
 
-  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame });
+  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator });
   refresh();
   resize();
   addEventListener('beforeunload', saveState);
   document.getElementById('loading').remove();
-  if (!state.kit) {
-    UI.banner('Ranch Quest', 'Talk to Granddad to get started');
-    UI.log('Welcome to the ranch. Granddad is waiting just outside the house.', 'quest');
-  } else UI.log('Welcome back to the ranch.', 'quest');
+  if (!state.look) openCreator();            // first visit: build your character
+  else UI.log(`Welcome back to the ranch, ${state.look.name}.`, 'quest');
 
   // handy for testing from the browser console
   window.game = { state, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav,

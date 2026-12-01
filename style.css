@@ -95,3 +95,18 @@ button { font: inherit; cursor: pointer; }
 #shop-note { margin-top: 8px; font-size: 12px; opacity: 0.85; }
 
 #loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #2c2118; color: var(--gold); font-size: 26px; z-index: 50; }
+
+/* the "build your character" screen */
+#creator { position: fixed; left: 16px; top: 16px; bottom: 16px; width: min(330px, 92vw); overflow-y: auto; background: var(--wood); border: 3px solid var(--edge); border-radius: 8px; padding: 12px 14px; z-index: 30; box-shadow: 0 6px 20px rgba(0,0,0,0.5); }
+#creator h2 { margin: 0 0 8px; font-size: 20px; font-weight: normal; color: var(--gold); }
+#creator label { display: block; margin: 9px 0 4px; font-size: 13px; opacity: 0.9; }
+#creator input[type=text] { width: 100%; padding: 6px 8px; font: inherit; background: var(--paper); color: var(--ink); border: 2px solid var(--edge); border-radius: 5px; user-select: text; -webkit-user-select: text; }
+.swatches { display: flex; flex-wrap: wrap; gap: 5px; }
+.swatch { width: 28px; height: 28px; border-radius: 5px; border: 2px solid var(--edge); cursor: pointer; padding: 0; }
+.swatch.on { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold); }
+.choices { display: flex; flex-wrap: wrap; gap: 4px; }
+.choices button { flex: 1; padding: 5px 4px; font-size: 13px; background: var(--wood-light); color: var(--paper); border: 2px solid var(--edge); border-radius: 5px; white-space: nowrap; }
+.choices button.on { background: var(--paper); color: var(--ink); }
+#creator .done { width: 100%; margin-top: 14px; padding: 9px; font-size: 16px; background: var(--gold); color: var(--ink); border: 2px solid var(--edge); border-radius: 6px; }
+#creator .hint { font-size: 12px; opacity: 0.8; margin-top: 8px; }
+#whoami { text-shadow: 0 1px 2px #000; color: var(--gold); }

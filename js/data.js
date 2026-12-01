@@ -124,3 +124,16 @@ export const QUEST_NAMES = {
   supper: 'Supper Time', wood: 'Winter Wood', dogs: 'Round Up the Dogs',
   mark: 'A Hundred in a Day', hogs: 'Hog Trouble', car: 'The Old Car',
 };
+
+/* Choices offered when someone builds their character. */
+export const LOOKS = {
+  skin:  [0xf5d7c0, 0xe8bf9c, 0xd9a882, 0xc08a62, 0x9a6642, 0x70452c, 0x4e2f1e],
+  hair:  [0x1c1714, 0x4a3424, 0x7a5232, 0xb98a4a, 0xe3c878, 0xb5482c, 0x9a9a9a, 0xf0f0ec],
+  shirt: [0xf2f2ee, 0x2a2a2e, 0xb23a32, 0x2f5f9a, 0x3f7a4a, 0xd9b23a, 0xe07a2c, 0x7a4a9a, 0x841617, 0x8a7a5a, 0xe89ab0, 0x6ec0d8],
+  pants: [0x3f5f92, 0x24344e, 0x2a2a2e, 0x8a7a5a, 0x5a4a3a, 0x4f5a3a, 0x9a9a9a],
+  hat:   [0xb23a32, 0x2f5f9a, 0x2a2a2e, 0xf2f2ee, 0xd8cfae, 0x6b4a2e, 0x3f7a4a, 0x841617, 0xe07a2c],
+  hairStyle: [['Short', 'short'], ['Long', 'long'], ['Ponytail', 'ponytail'], ['Buzz', 'buzz'], ['Bald', 'bald']],
+  hatStyle:  [['Cap', 'cap'], ['Cowboy', 'cowboy'], ['Beanie', 'beanie'], ['None', 'none']],
+  height:    [['Short', 0.92], ['Average', 1], ['Tall', 1.07]],
+  build:     [['Slim', 0.88], ['Average', 1], ['Broad', 1.14]],
+};

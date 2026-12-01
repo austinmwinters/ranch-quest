@@ -28,13 +28,26 @@ function limb(w, len, d, hex, x, y, z) {
   return pivot;
 }
 
-/* ------------------------------------------------------------- people */
-export function makePerson({ shirt = 0xf2f2ee, pants = 0x3f5f92, hat = 0xb23a32, skin = 0xd9a882, brim = false } = {}) {
+/* ------------------------------------------------------------- people
+ * `look` says what someone looks like. Anything left out gets a default.
+ *   skin, shirt, pants, hat, hair   colours
+ *   hairStyle  'short' | 'long' | 'ponytail' | 'buzz' | 'bald'
+ *   hatStyle   'cap' | 'cowboy' | 'beanie' | 'none'
+ *   beard, glasses                  true / false
+ *   height, build                   1 = average (taller / broader above 1)  */
+export const DEFAULT_LOOK = { name: 'Ranch Hand', skin: 0xd9a882, shirt: 0xf2f2ee, pants: 0x3f5f92, hat: 0xb23a32,
+  hair: 0x4a3424, hairStyle: 'short', hatStyle: 'cap', beard: false, glasses: false, height: 1, build: 1 };
+
+export function makePerson(look = {}) {
+  const L = { ...DEFAULT_LOOK, ...look };
+  if (look.brim) L.hatStyle = 'cowboy';
+  const { skin, shirt, pants, hat, hair } = L;
   const g = new THREE.Group();
   const legL = limb(0.22, 0.9, 0.24, pants, 0.14, 0.9, 0), legR = limb(0.22, 0.9, 0.24, pants, -0.14, 0.9, 0);
   const armL = limb(0.16, 0.7, 0.18, shirt, 0.37, 1.58, 0), armR = limb(0.16, 0.7, 0.18, shirt, -0.37, 1.58, 0);
   armL.add(box(0.15, 0.14, 0.17, skin, 0, -0.74, 0));
   armR.add(box(0.15, 0.14, 0.17, skin, 0, -0.74, 0));
+  for (const leg of [legL, legR]) leg.add(box(0.24, 0.12, 0.3, 0x3a2c22, 0, -0.86, 0.03));       // boots
   const tool = box(0.06, 1.0, 0.06, 0x7a5a3a, 0, -0.8, 0.35);      // a stick held in the right hand
   tool.rotation.x = Math.PI / 2.4;
   tool.visible = false;
@@ -42,8 +55,26 @@ export function makePerson({ shirt = 0xf2f2ee, pants = 0x3f5f92, hat = 0xb23a32,
   g.add(legL, legR, armL, armR,
         box(0.58, 0.72, 0.32, shirt, 0, 1.26, 0),
         box(0.34, 0.34, 0.34, skin, 0, 1.8, 0),
-        box(0.37, 0.14, 0.37, hat, 0, 2.02, 0),
-        brim ? box(0.66, 0.04, 0.66, hat, 0, 1.96, 0) : box(0.34, 0.04, 0.2, hat, 0, 1.96, 0.26));
+        box(0.05, 0.05, 0.02, 0x2a2420, 0.08, 1.83, 0.172), box(0.05, 0.05, 0.02, 0x2a2420, -0.08, 1.83, 0.172));   // eyes
+
+  // hair
+  const hs = L.hairStyle;
+  if (hs === 'buzz') g.add(box(0.35, 0.04, 0.35, hair, 0, 1.985, 0));
+  if (hs === 'short' || hs === 'long' || hs === 'ponytail') {
+    g.add(box(0.37, 0.09, 0.37, hair, 0, 2.0, 0), box(0.37, 0.2, 0.06, hair, 0, 1.88, -0.17),
+          box(0.04, 0.14, 0.2, hair, 0.175, 1.91, -0.07), box(0.04, 0.14, 0.2, hair, -0.175, 1.91, -0.07));
+  }
+  if (hs === 'long') g.add(box(0.4, 0.46, 0.09, hair, 0, 1.66, -0.19), box(0.05, 0.36, 0.22, hair, 0.19, 1.72, -0.08), box(0.05, 0.36, 0.22, hair, -0.19, 1.72, -0.08));
+  if (hs === 'ponytail') g.add(box(0.1, 0.36, 0.1, hair, 0, 1.72, -0.24));
+  if (L.beard) g.add(box(0.3, 0.13, 0.05, hair, 0, 1.69, 0.165), box(0.04, 0.16, 0.2, hair, 0.165, 1.72, 0.07), box(0.04, 0.16, 0.2, hair, -0.165, 1.72, 0.07));
+  if (L.glasses) g.add(box(0.13, 0.09, 0.02, 0x1c1c20, 0.085, 1.83, 0.185), box(0.13, 0.09, 0.02, 0x1c1c20, -0.085, 1.83, 0.185), box(0.06, 0.02, 0.02, 0x1c1c20, 0, 1.84, 0.185));
+
+  // hat
+  if (L.hatStyle === 'cap') g.add(box(0.39, 0.14, 0.39, hat, 0, 2.03, 0), box(0.34, 0.04, 0.2, hat, 0, 1.98, 0.27));
+  if (L.hatStyle === 'cowboy') g.add(box(0.36, 0.18, 0.36, hat, 0, 2.08, 0), box(0.7, 0.04, 0.7, hat, 0, 1.99, 0));
+  if (L.hatStyle === 'beanie') g.add(box(0.4, 0.2, 0.4, hat, 0, 2.02, 0), box(0.1, 0.08, 0.1, hat, 0, 2.15, 0));
+
+  g.scale.set(L.build, L.height, L.build);
   g.userData = { legL, legR, armL, armR, tool, person: true };
   return g;
 }

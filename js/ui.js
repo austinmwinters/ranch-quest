@@ -3,7 +3,7 @@
  * the message log, right-click menus, conversations and the shop window.
  * It only shows things; the game rules live in game.js.
  */
-import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, xpForLevel, levelForXp } from './data.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
@@ -40,6 +40,7 @@ export const UI = {
     $('hpfill').style.width = (100 * hp / max) + '%';
     $('hptext').textContent = `Health ${hp} / ${max}`;
     $('coins').textContent = `🪙 ${coins}`;
+    $('whoami').textContent = this.game.state.look ? this.game.state.look.name : '';
   },
   banner(title, sub = '') {
     $('banner-title').textContent = title;
@@ -186,11 +187,76 @@ export const UI = {
         'Talk to <b>Granddad</b> by the house to get started.',
         'The game saves by itself.',
       ].join('<br><br>')));
+      const change = el('button', '', 'Change my look');
+      change.style.marginTop = '12px'; change.style.marginRight = '6px';
+      change.onclick = () => g.openCreator();
+      body.appendChild(change);
       const reset = el('button', '', 'Start over');
       reset.style.marginTop = '12px';
       reset.onclick = () => g.resetGame();
       body.appendChild(reset);
     }
+  },
+
+  /* ------------------------------------------------ character builder
+   * `look` is changed in place; onChange() is called after every change so
+   * the game can redraw the character, onDone() when the player is happy. */
+  creator(look, onChange, onDone) {
+    const box = $('creator');
+    const hex = (n) => '#' + n.toString(16).padStart(6, '0');
+    const draw = () => {
+      box.innerHTML = '';
+      box.appendChild(el('h2', '', 'Who are you?'));
+      box.appendChild(el('label', '', 'Name'));
+      const name = el('input');
+      name.type = 'text'; name.maxLength = 16; name.value = look.name;
+      name.oninput = () => { look.name = name.value; };
+      box.appendChild(name);
+
+      const colours = (title, key) => {
+        box.appendChild(el('label', '', title));
+        const row = el('div', 'swatches');
+        for (const c of LOOKS[key]) {
+          const b = el('button', 'swatch' + (look[key] === c ? ' on' : ''));
+          b.style.background = hex(c);
+          b.onclick = () => { look[key] = c; onChange(); draw(); };
+          row.appendChild(b);
+        }
+        box.appendChild(row);
+      };
+      const choices = (title, key, list) => {
+        box.appendChild(el('label', '', title));
+        const row = el('div', 'choices');
+        for (const [text, value] of list) {
+          const b = el('button', look[key] === value ? 'on' : '', text);
+          b.onclick = () => { look[key] = value; onChange(); draw(); };
+          row.appendChild(b);
+        }
+        box.appendChild(row);
+      };
+      colours('Skin', 'skin');
+      choices('Hair', 'hairStyle', LOOKS.hairStyle);
+      if (look.hairStyle !== 'bald' || look.beard) colours('Hair colour', 'hair');
+      choices('Beard', 'beard', [['No beard', false], ['Beard', true]]);
+      choices('Glasses', 'glasses', [['No glasses', false], ['Glasses', true]]);
+      choices('Hat', 'hatStyle', LOOKS.hatStyle);
+      if (look.hatStyle !== 'none') colours('Hat colour', 'hat');
+      colours('Shirt', 'shirt');
+      colours('Trousers', 'pants');
+      choices('Height', 'height', LOOKS.height);
+      choices('Build', 'build', LOOKS.build);
+
+      const done = el('button', 'done', "That's me!");
+      done.onclick = () => {
+        look.name = (look.name || '').trim() || 'Ranch Hand';
+        box.classList.add('hidden');
+        onDone();
+      };
+      box.appendChild(done);
+      box.appendChild(el('div', 'hint', 'Arrow keys turn the camera so you can see all sides. You can change your look later from the ❔ tab.'));
+    };
+    draw();
+    box.classList.remove('hidden');
   },
 
   /* -------------------------------------------------------------- map */
