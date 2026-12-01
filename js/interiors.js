@@ -38,7 +38,7 @@ const BUILDINGS = {
   shop: {
     enclosed: true, floor: 0x9a968e,
     rooms: [[0, 0, 3.65, 5.05]],
-    doors: [[0, 5.05, 'x', 1.7]],                                    // the two sliding doors
+    doors: [[-0.45, 5.05, 'x', 1.35]],                               // the two sliding doors
     furniture: [
       ['boat', -1.5, -1.2, 0], ['workbench', 2.75, -2.6, -90], ['shelf', 0.6, -4.45, 0], ['shelf', -1.8, -4.45, 0],
       ['barrel', 2.8, 0.3, 0], ['barrel', 2.8, 1.2, 0], ['canoe', 2.5, 3.0, 0], ['toolwall', 2.95, -0.9, -90],
