@@ -3,7 +3,7 @@
  * Change numbers here to rebalance the game; nothing here draws anything.
  */
 
-import { ICONS } from './icons.js';
+import { ICONS, SKILL_ICONS } from './icons.js';
 
 /* ------------------------------------------------------------- skills */
 export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining',
@@ -87,6 +87,7 @@ export const ITEMS = {
   bear_claw:    { name: 'Bear claw', icon: '🦴', value: 120, examine: 'As long as your finger.' },
 };
 
+Object.assign(SKILL_ICON, SKILL_ICONS);
 // Swap in the drawn pictures from icons.js (the emoji above are only a fallback).
 for (const id in ITEMS) if (ICONS[id]) ITEMS[id].icon = ICONS[id];
 

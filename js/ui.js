@@ -3,6 +3,7 @@
  * the message log, right-click menus, conversations and the shop window.
  * It only shows things; the game rules live in game.js.
  */
+import { TAB_ICONS } from './icons.js';
 import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, xpForLevel, levelForXp } from './data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -20,7 +21,9 @@ export const UI = {
 
   init(game) {
     this.game = game;
+    $('side-show').innerHTML = TAB_ICONS.inv;
     for (const b of document.querySelectorAll('#tabs button[data-tab]')) {
+      b.innerHTML = TAB_ICONS[b.dataset.tab];
       // Clicking the tab that is already open folds the panel away; clicking any tab opens it.
       b.onclick = () => {
         const fold = this.tab === b.dataset.tab && !$('side').classList.contains('collapsed');
@@ -276,7 +279,7 @@ export const UI = {
         onDone();
       };
       box.appendChild(done);
-      box.appendChild(el('div', 'hint', 'Arrow keys turn the camera so you can see all sides. You can change your look later from the ❔ tab.'));
+      box.appendChild(el('div', 'hint', 'Arrow keys turn the camera so you can see all sides. You can change your look later from the ? tab.'));
     };
     draw();
     box.classList.remove('hidden');

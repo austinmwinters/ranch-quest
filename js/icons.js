@@ -226,3 +226,55 @@ export const ICONS = {
   bobcat_pelt: hide('#c89a5e', spots('#5a3e24')),
   bear_claw: claw(),
 };
+
+/* ------------------------------------------------ panel and skill icons */
+const flame = () => svg(
+  `<path d="M16 3 C18 9, 25 12, 25 20 C25 25.5, 21 29, 16 29 C11 29, 7 25.5, 7 20 C7 16, 10 14, 11 10 C13 12, 14 13, 14 15 C15 11, 15 7, 16 3 Z" fill="#f07a24" ${S}/>` +
+  `<path d="M16 15 C17 19, 21 20, 21 24 C21 27, 19 28.5, 16 28.5 C13 28.5, 11 27, 11 24 C11 21, 14 20, 16 15 Z" fill="#ffd24a"/>`);
+const pan = () => svg(
+  `<path d="M19 20 L30 26" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M19 20 L30 26" stroke="#6a4a2e" stroke-width="3" stroke-linecap="round"/>` +
+  `<ellipse cx="13" cy="16" rx="11" ry="8" fill="#3a3a40" ${S}/><ellipse cx="13" cy="15.5" rx="8.5" ry="5.8" fill="#55555c"/>` +
+  `<path d="M7 16 C7 12, 12 11, 15 13 C19 12, 20 17, 17 19 C14 21, 8 20, 7 16 Z" fill="#fff"/><circle cx="13" cy="16" r="2.4" fill="#f0b82a" stroke="${INK}" stroke-width="0.8"/>`);
+const basket = () => svg(
+  `<path d="M7 15 C7 4, 25 4, 25 15" fill="none" stroke="${INK}" stroke-width="4" stroke-linecap="round"/><path d="M7 15 C7 4, 25 4, 25 15" fill="none" stroke="#a8763c" stroke-width="2" stroke-linecap="round"/>` +
+  [[11, 14], [16, 12.5], [21, 14]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3" fill="#2e2248" ${S}/>`).join('') +
+  `<path d="M4 15 H28 L25 27 H7 Z" fill="#c89a52" ${S}/><path d="M5 19 H27 M6 23 H26 M11 15 L12 27 M16 15 V27 M21 15 L20 27" stroke="#7a5626" stroke-width="1.1"/>`);
+const hook = () => svg(
+  `<path d="M18 3 V17 C18 26, 6 26, 7 17 L7 15" fill="none" stroke="${INK}" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<path d="M18 3 V17 C18 26, 6 26, 7 17 L7 15" fill="none" stroke="#c8ccd2" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<path d="M7 14 L4 19 L10.5 18 Z" fill="#c8ccd2" ${S}/><circle cx="18" cy="4" r="2.2" fill="none" stroke="${INK}" stroke-width="1.4"/>` +
+  `<path d="M22 12 q3 3 6 0 M23 18 q3 3 6 0" fill="none" stroke="#7fb8d8" stroke-width="1.6" stroke-linecap="round"/>`);
+const crossed = () => svg(
+  [1, -1].map(d => `<g transform="translate(16 16) scale(${d} 1)">` +
+    `<path d="M-12 12 L-8 8" stroke="${INK}" stroke-width="5" stroke-linecap="round"/><path d="M-12 12 L-8 8" stroke="#6a4a2e" stroke-width="3" stroke-linecap="round"/>` +
+    `<path d="M-9.5 6 L-6 9.5" stroke="${INK}" stroke-width="2.6" stroke-linecap="round"/>` +
+    `<path d="M-9 6.5 L9 -12 L12 -12.5 L11.5 -9.5 L-6.5 9 Z" fill="#c8ccd2" ${S}/></g>`).join(''));
+const fist = () => svg(
+  `<path d="M9 30 V22 C5 20, 4 15, 6 11 L7 8 C7.5 6, 10.5 6, 10.5 8 V7 C10.5 4.6, 14 4.6, 14 7 V6.4 C14 4, 17.5 4, 17.5 6.4 V7.4 C17.5 5.2, 21 5.2, 21 7.6 V13 C24 12, 27 14, 25 17 L21 22 V30 Z" fill="#d9a882" ${S}/>` +
+  `<path d="M10.5 8 V13 M14 7 V13 M17.5 7.4 V13 M10 15.5 C14 14, 18 14, 21 13" fill="none" stroke="${INK}" stroke-width="1"/>`);
+const shield = () => svg(
+  `<path d="M16 3 L27 6 V15 C27 22, 22 27, 16 29.5 C10 27, 5 22, 5 15 V6 Z" fill="#8a9aa8" ${S}/>` +
+  `<path d="M16 3 V29.5 M5.5 13 H26.5" stroke="#e8d28a" stroke-width="2.6"/><path d="M16 3 L27 6 V15 C27 22, 22 27, 16 29.5 C10 27, 5 22, 5 15 V6 Z" fill="none" ${S}/>`);
+const heart = () => svg(
+  `<path d="M16 28 C6 21, 3 15, 4.5 10.5 C6 6, 12 5, 16 10 C20 5, 26 6, 27.5 10.5 C29 15, 26 21, 16 28 Z" fill="#d8423a" ${S}/>` +
+  `<path d="M8 11 C9 8.6, 11.5 8.4, 13 9.6" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.8"/>`);
+const backpack = () => svg(
+  `<path d="M11 8 C11 2, 21 2, 21 8" fill="none" stroke="${INK}" stroke-width="3.6" stroke-linecap="round"/><path d="M11 8 C11 2, 21 2, 21 8" fill="none" stroke="#7a5a34" stroke-width="1.6" stroke-linecap="round"/>` +
+  `<path d="M7 12 C7 8, 25 8, 25 12 V25 C25 28, 23 29, 21 29 H11 C9 29, 7 28, 7 25 Z" fill="#a8763c" ${S}/>` +
+  `<path d="M7 13 C10 17, 22 17, 25 13" fill="none" ${S}/><rect x="11" y="19" width="10" height="7" rx="1.5" fill="#c89a52" ${S}/>` +
+  `<rect x="14.4" y="14.5" width="3.2" height="4.4" rx="0.8" fill="#e8d28a" stroke="${INK}" stroke-width="1"/>`);
+const bars = () => svg(
+  [[5, 20, '#7ed36b'], [13, 14, '#7ed36b'], [21, 7, '#ffd75e']].map(([x, y, c]) => `<rect x="${x}" y="${y}" width="6" height="${28 - y}" rx="1" fill="${c}" ${S}/>`).join('') +
+  `<path d="M3 28.5 H29" ${S}/>`);
+const scroll = () => svg(
+  `<path d="M8 5 H25 C27 5, 28 7, 26.5 9 H9.5 Z" fill="#c8b07a" ${S}/><path d="M9 8 H25 V25 C25 27, 27 27.5, 27 27.5 H11 C9.5 27.5, 9 26, 9 25 Z" fill="#efe3c8" ${S}/>` +
+  `<path d="M12.5 13 H21.5 M12.5 17 H21.5 M12.5 21 H18" stroke="#7a2c22" stroke-width="1.5" stroke-linecap="round"/>`);
+const question = () => svg(
+  `<circle cx="16" cy="16" r="12.5" fill="#4a78c2" ${S}/>` +
+  `<path d="M11.5 12.5 C11.5 7, 20.5 7, 20.5 12.5 C20.5 16, 16 15.5, 16 19.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="24" r="1.9" fill="#fff"/>`);
+
+export const SKILL_ICONS = {
+  Woodcutting: axe('#c2c8ce', '#a8763c', 1), Firemaking: flame(), Fishing: hook(), Cooking: pan(), Foraging: basket(),
+  Mining: pickaxe(), Attack: crossed(), Strength: fist(), Defence: shield(), Health: heart(),
+};
+export const TAB_ICONS = { inv: backpack(), skills: bars(), quests: scroll(), gear: shield(), help: question() };
