@@ -21,18 +21,18 @@ const BUILDINGS = {
   house: {
     enclosed: true, floor: 0xb08a5c,
     rooms: [[0, 0, 8.3, 3.65], [10.15, 5.3, 4.35, 2.25]],
-    doors: [[1.0, -3.65, 'x', 0.8], [7.0, 3.3, 'x', 1.0]],          // back door; opening into the wing
+    doors: [[3.5, -3.65, 'x', 0.9], [7.0, 3.3, 'x', 1.0]],          // glass door on the north side; opening into the wing
     furniture: [
       ['fireplace', -7.35, 0.6, 90], ['rug', -5.3, 0.6, 90, 0x8a3a32], ['couch', -3.6, 0.6, -90, 0x4f6a8a], ['armchair', -5.6, -2.1, 0, 0x7a5a3a],
-      ['table', -0.6, 1.5, 0], ['counter', 5.6, -2.75, 0, 3.2], ['stove', 3.3, -2.75, 0], ['fridge', 7.45, -1.2, -90],
-      ['shelf', -2.4, -2.9, 0], ['rug', 1.0, -1.6, 0, 0x6a7a4a],
+      ['table', -0.6, 1.5, 0], ['counter', 0.1, -2.75, 0, 3.0], ['stove', -2.0, -2.75, 0], ['fridge', 7.45, -1.2, -90],
+      ['shelf', -3.8, -2.9, 0], ['rug', 3.5, -1.8, 0, 0x6a7a4a],
       ['bed', 12.6, 5.9, 90, 0x3f5f92], ['dresser', 13.7, 3.75, 0], ['rug', 10.4, 5.3, 0, 0xb09a6a], ['chest', 8.3, 6.6, 0],
     ],
   },
   bunkhouse: {
     enclosed: true, floor: 0xa88a62,
     rooms: [[0, 0, 1.9, 1.9]],
-    doors: [[-1.9, 0.3, 'z', 0.7]],
+    doors: [[-0.5, 1.9, 'x', 0.7]],
     furniture: [['bunk', 0.75, -0.2, 0], ['rug', -0.5, 0.4, 0, 0x8a3a32]],
   },
   shop: {
