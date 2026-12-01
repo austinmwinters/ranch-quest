@@ -774,8 +774,13 @@ function updateMob(m, dt) {
     M.animateAnimal(m.model, time + m.phase, true);
     return;
   }
-  if (d > 150) return;                                  // too far away to matter
+  if (d > 150) {                                        // too far away to matter: forget the fight
+    if (m.bar) m.bar.style.display = 'none';
+    m.target = null; m.hp = m.def.hp;
+    return;
+  }
   m.moving = false;
+  if (!m.target && m.hp < m.def.hp && (m.healT = (m.healT || 0) + dt) > 1.5) { m.healT = 0; m.hp++; }   // lick its wounds
   if (!m.target && m.def.aggro && d < m.def.aggro && combatLevel() <= m.def.level * 2) m.target = player;
   if (m.target) {
     if (Math.hypot(m.x - m.sx, m.z - m.sz) > 45 || d > 40) { m.target = null; m.hp = m.def.hp; }     // gave up
@@ -815,7 +820,7 @@ function hurtPlayer(dmg, by) {
   floatText(player, dmg, 'hit');
   if (state.hp <= 0) {
     stopAll();
-    for (const e of ents) if (e.type === 'mob') e.target = null;
+    for (const e of ents) if (e.type === 'mob') { e.target = null; if (e.def.hp) e.hp = e.def.hp; if (e.bar) e.bar.style.display = 'none'; }
     state.hp = maxHp();
     player.x = START.x; player.z = START.z; player.y = standY(player.x, player.z);
     UI.log(`The ${by.name.toLowerCase()} got the better of you. You wake up back at the house, sore but in one piece.`, 'bad');
