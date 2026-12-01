@@ -168,6 +168,11 @@ export function makeMob(kind) {
     g.add(box(0.3, 0.26, 0.3, 0x8a6a48, 0, 1.2, 1.6), box(0.12, 0.1, 0.06, 0x101010, 0, 1.26, 1.77));   // tan muzzle, nose
     return g;
   }
+  if (kind === 'goat' || kind === 'kid') {
+    const small = kind === 'kid', coat = small ? 0xf2eee4 : 0xc8985e, k = small ? 0.62 : 1;
+    const g = quadruped({ body: coat, belly: small ? 0xe4dfd2 : 0xe0c8a0, len: 0.85 * k, tall: 0.36 * k, wide: 0.3 * k, leg: 0.42 * k, head: 0.24 * k, snout: 0.16 * k, tail: 0.1, ears: 0.14 * k });
+    return g;
+  }
   if (kind === 'otter') {
     const g = quadruped({ body: 0x4e3a2a, belly: 0x8a705a, len: 0.85, tall: 0.2, wide: 0.24, leg: 0.1, head: 0.2, snout: 0.08, tail: 0.5 });
     g.add(box(0.16, 0.08, 0.1, 0xb8a48a, 0, 0.2, 0.5));                          // pale chin

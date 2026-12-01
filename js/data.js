@@ -145,6 +145,10 @@ export const MOBS = {
                 loot: [['bear_claw', 1], ['bear_claw', 1], ['coins', 1, 120, 180]], examine: 'The biggest black bear in the Ouachitas.' },
   otter:      { name: 'River otter', speed: 2.6, aggro: 0, watch: 'The otter slides down the bank, rolls over and looks right at you.',
                 examine: 'A river otter, sleek and playful.' },
+  goat:       { name: 'Goat', speed: 2.4, aggro: 0, roam: 3, watch: 'The goat chews sideways and stares at you like you owe it something.',
+                examine: 'A tan nanny goat. She would eat your hat if you let her.' },
+  kid:        { name: 'Goat kid', speed: 2.8, aggro: 0, roam: 3, watch: 'The kid springs straight up in the air for no reason at all.',
+                examine: 'A little white kid, all legs.' },
   eagle:      { name: 'Bald eagle', speed: 9, aggro: 0, fly: [34, 26], watch: 'The eagle wheels overhead on wide dark wings, watching the water for fish.',
                 examine: 'A bald eagle. They winter along the river.' },
 };

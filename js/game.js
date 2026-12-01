@@ -290,11 +290,12 @@ const SPAWNS = [ // kind, centre x, z, radius, how many
   ['bobcat', 700, 200, 50, 2], ['bobcat', 600, 60, 35, 1], ['bobcat', 730, 330, 40, 2],
   ['bear', 640, 80, 5, 1],
   ['otter', 112, 124, 12, 2], ['otter', 372, 334, 12, 2],
+  ['goat', 354.5, 232.5, 2.5, 3], ['kid', 353.5, 232, 2, 2],     // the goat pen by the old barn
   ['eagle', 470, 40, 1, 1], ['eagle', 250, 330, 1, 1], ['eagle', 625, 330, 1, 1],
 ];
 const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 1.2], copperhead: [0.7, 0.4], cottonmouth: [0.7, 0.4],
                    rattlesnake: [0.7, 0.4], deer: [0.9, 1.7], raccoon: [0.6, 0.6], coyote: [0.8, 1.1], bobcat: [0.8, 1.0],
-                   bear: [1.4, 1.8], otter: [0.7, 0.5], eagle: [2.2, 1.0] };
+                   bear: [1.4, 1.8], otter: [0.7, 0.5], eagle: [2.2, 1.0], goat: [0.7, 1.0], kid: [0.5, 0.7] };
 
 let indoors = -1;                          // which building the player is inside (-1 = outdoors)
 
@@ -813,7 +814,7 @@ function updateMob(m, dt) {
     // amble about near home
     if ((m.wanderT -= dt) <= 0) {
       m.wanderT = 3 + rand() * 6;
-      const a = rand() * 6.283, r = rand() * 9;
+      const a = rand() * 6.283, r = rand() * (m.def.roam || 9);
       m.goal = { x: m.sx + Math.cos(a) * r, z: m.sz + Math.sin(a) * r };
     }
     if (m.goal) { m.moving = stepToward(m, m.goal.x, m.goal.z, m.def.speed * 0.4, dt); if (!m.moving) m.goal = null; }
