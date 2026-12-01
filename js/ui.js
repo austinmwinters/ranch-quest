@@ -59,7 +59,7 @@ export const UI = {
   status(hp, max, coins) {
     $('hpfill').style.width = (100 * hp / max) + '%';
     $('hptext').textContent = `Health ${hp} / ${max}`;
-    $('coins').textContent = `🪙 ${coins}`;
+    $('coins').innerHTML = `${ITEMS.coins.icon} ${coins}`;
     $('whoami').textContent = this.game.state.look ? this.game.state.look.name : '';
   },
   banner(title, sub = '') {
@@ -116,7 +116,7 @@ export const UI = {
     box.innerHTML = '';
     for (const [id, price] of stock) {
       const it = ITEMS[id];
-      const row = el('div', 'stock', `<span class="icon">${it.icon}</span><span>${it.name}<br><span class="price">🪙 ${price}</span></span>`);
+      const row = el('div', 'stock', `<span class="icon">${it.icon}</span><span>${it.name}<br><span class="price">${ITEMS.coins.icon} ${price}</span></span>`);
       row.title = it.examine;
       row.onclick = () => this.game.buy(id, price);
       box.appendChild(row);

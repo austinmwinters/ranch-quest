@@ -114,3 +114,12 @@ button { font: inherit; cursor: pointer; }
 #creator .done { width: 100%; margin-top: 14px; padding: 9px; font-size: 16px; background: var(--gold); color: var(--ink); border: 2px solid var(--edge); border-radius: 6px; }
 #creator .hint { font-size: 12px; opacity: 0.8; margin-top: 8px; }
 #whoami { text-shadow: 0 1px 2px #000; color: var(--gold); }
+
+/* drawn item pictures */
+svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-shadow(0 1px 1px rgba(0,0,0,0.45)); }
+.slot svg.icon { width: 34px; height: 34px; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.slot .n { z-index: 1; }
+.stock .icon svg.icon { width: 30px; height: 30px; }
+.gear-row svg.icon { width: 20px; height: 20px; }
+#coins svg.icon { width: 18px; height: 18px; }
+.stock .price svg.icon { width: 13px; height: 13px; }

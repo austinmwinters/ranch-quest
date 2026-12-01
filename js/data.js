@@ -3,6 +3,8 @@
  * Change numbers here to rebalance the game; nothing here draws anything.
  */
 
+import { ICONS } from './icons.js';
+
 /* ------------------------------------------------------------- skills */
 export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining',
                        'Attack', 'Strength', 'Defence', 'Health'];
@@ -84,6 +86,9 @@ export const ITEMS = {
   bobcat_pelt:  { name: 'Bobcat pelt', icon: '🐆', value: 95, examine: 'Spotted, with tufted ears.' },
   bear_claw:    { name: 'Bear claw', icon: '🦴', value: 120, examine: 'As long as your finger.' },
 };
+
+// Swap in the drawn pictures from icons.js (the emoji above are only a fallback).
+for (const id in ITEMS) if (ICONS[id]) ITEMS[id].icon = ICONS[id];
 
 /* What each raw fish or meat needs to be cooked, and the experience it gives. */
 export const COOKING = { bluegill: [1, 25], perch: [1, 28], rabbit: [1, 30], turkey: [3, 40], venison: [6, 55],
