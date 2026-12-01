@@ -83,7 +83,8 @@ export function makePerson(look = {}) {
 export function animatePerson(g, t, mode) {
   const u = g.userData;
   let leg = 0, aL = 0, aR = 0;
-  if (mode === 'walk') { leg = Math.sin(t * 11) * 0.75; aL = -leg * 0.8; aR = leg * 0.8; }
+  if (mode === 'walk') { leg = Math.sin(t * 9) * 0.6; aL = -leg * 0.8; aR = leg * 0.8; }
+  else if (mode === 'run') { leg = Math.sin(t * 15) * 1.0; aL = -leg; aR = leg; }
   else if (mode === 'swing') { aR = -1.5 + Math.sin(t * 9) * 0.9; }
   else if (mode === 'fish') { aR = -1.0 + Math.sin(t * 2) * 0.08; }
   u.legL.rotation.x = leg; u.legR.rotation.x = -leg;

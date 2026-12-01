@@ -273,8 +273,15 @@ const question = () => svg(
   `<circle cx="16" cy="16" r="12.5" fill="#4a78c2" ${S}/>` +
   `<path d="M11.5 12.5 C11.5 7, 20.5 7, 20.5 12.5 C20.5 16, 16 15.5, 16 19.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="24" r="1.9" fill="#fff"/>`);
 
+const running = () => svg(
+  `<path d="M3 11 H9 M2 16 H7 M4 21 H9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>` +
+  `<path d="M13 5 H21 V15 C25 16, 30 18, 30 22 V25 H12 V17 C13 13, 13 9, 13 5 Z" fill="#6e4a2c" ${S}/>` +
+  `<path d="M12 25 H30" stroke="${INK}" stroke-width="3" stroke-linecap="round"/><path d="M13.4 8.5 H21 M15 14.5 l5 -1.2" stroke="#3e2a18" stroke-width="1.1"/>`);
+
 export const SKILL_ICONS = {
+  Endurance: running(),
   Woodcutting: axe('#c2c8ce', '#a8763c', 1), Firemaking: flame(), Fishing: hook(), Cooking: pan(), Foraging: basket(),
   Mining: pickaxe(), Attack: crossed(), Strength: fist(), Defence: shield(), Health: heart(),
 };
+export const RUN_ICON = running();
 export const TAB_ICONS = { inv: backpack(), skills: bars(), quests: scroll(), gear: shield(), help: question() };

@@ -126,3 +126,11 @@ svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-s
 #tabs button svg.icon { width: 22px; height: 22px; display: block; margin: 0 auto; }
 .skill svg.icon { width: 22px; height: 22px; }
 #side-show svg.icon { width: 30px; height: 30px; }
+
+/* running */
+#bars { display: flex; flex-direction: column; gap: 3px; }
+#enbar { width: 150px; height: 8px; background: #3a3420; border: 2px solid var(--edge); border-radius: 4px; overflow: hidden; }
+#enfill { height: 100%; background: linear-gradient(#e8d24a, #b89a2a); }
+#run { display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 5px; font-size: 13px; background: var(--wood); color: var(--paper); border: 2px solid var(--edge); border-radius: 6px; }
+#run.on { background: var(--gold); color: var(--ink); }
+#run svg.icon { width: 22px; height: 22px; }

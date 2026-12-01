@@ -18,7 +18,7 @@ import { UI } from './ui.js';
 const SAVE_KEY = 'ranch-quest-save-1';
 const START = { x: 375, z: 278 };
 const DONE = 100;                      // quest stage meaning "finished"
-const WALK_SPEED = 6.0;                // metres per second
+const WALK_SPEED = 4.6, RUN_SPEED = 8.2;  // metres per second
 const rand = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -34,7 +34,7 @@ function freshState() {
   return {
     xp, hp: 10, inv: Array(24).fill(null),
     gear: { weapon: null, head: null, body: null, hands: null, feet: null },
-    style: 'Attack', quests: {}, counts: {}, dogs: [0, 0, 0, 0, 0], places: [],
+    style: 'Attack', run: false, energy: 100, quests: {}, counts: {}, dogs: [0, 0, 0, 0, 0], places: [],
     kit: false, look: null, x: START.x, z: START.z,
   };
 }
@@ -63,6 +63,26 @@ let state = loadState();
 const level = (skill) => levelForXp(state.xp[skill]);
 const maxHp = () => level('Health');
 const combatLevel = () => Math.floor((level('Attack') + level('Strength') + level('Defence') + level('Health')) / 4);
+
+/* Running. Energy is 0-100; a higher Endurance level makes it drain slower
+ * and come back faster. Level 1 runs for about 25 seconds, level 30 for
+ * nearly two minutes. */
+let runXp = 0;
+function toggleRun(on = !state.run) {
+  if (on && state.energy < 5) return UI.log("You're too winded to run. Catch your breath first.");
+  state.run = on;
+}
+function updateEnergy(dt, moving) {
+  const lv = level('Endurance');
+  if (moving && state.run) {
+    state.energy -= dt * 100 / (22 + lv * 3);
+    if ((runXp += dt * 2.5) >= 15) { runXp -= 15; addXp('Endurance', 15); }
+    if (state.energy <= 0) { state.energy = 0; state.run = false; UI.log("You're out of breath, and slow to a walk."); }
+  } else {
+    state.energy = Math.min(100, state.energy + dt * (moving ? 1.2 : 3.2) * (1 + lv * 0.04));
+  }
+  UI.energy(state.energy, state.run);
+}
 
 function addXp(skill, amount) {
   const before = level(skill);
@@ -488,7 +508,7 @@ canvas.addEventListener('wheel', (e) => {
   cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0022), 7, 90);
   cam.yaw -= e.deltaX * 0.003;
 }, { passive: false });
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r' && !creating) toggleRun(); if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
 document.getElementById('minimap').addEventListener('click', (e) => {
@@ -558,7 +578,8 @@ function updatePlayer(dt) {
       if (path) { player.path = path; player.pi = 1; } else { player.chase = null; UI.log("You can't reach that."); }
     }
   }
-  const walking = followPath(player, WALK_SPEED, dt);
+  const walking = followPath(player, state.run ? RUN_SPEED : WALK_SPEED, dt);
+  updateEnergy(dt, walking);
   if (!walking && player.onArrive) { const fn = player.onArrive; player.onArrive = null; fn(); }
   if (!walking && !player.chase) marker.visible = marker.visible && (player.activity || player.fighting) ? true : false;
 
@@ -568,7 +589,7 @@ function updatePlayer(dt) {
   if (player.fighting) updateFight(dt);
   player.swingT -= dt;
 
-  const mode = walking ? 'walk' : player.activity ? player.activity.anim : player.swingT > 0 ? 'swing' : 'idle';
+  const mode = walking ? (state.run ? 'run' : 'walk') : player.activity ? player.activity.anim : player.swingT > 0 ? 'swing' : 'idle';
   M.animatePerson(player.model, time, mode);
   player.model.position.set(player.x, player.y, player.z);
 }
@@ -1189,7 +1210,7 @@ async function start() {
   scene.add(marker);
   marker.visible = false;
 
-  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator });
+  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator, toggleRun });
   refresh();
   resize();
   addEventListener('beforeunload', saveState);

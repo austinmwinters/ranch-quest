@@ -3,7 +3,7 @@
  * the message log, right-click menus, conversations and the shop window.
  * It only shows things; the game rules live in game.js.
  */
-import { TAB_ICONS } from './icons.js';
+import { TAB_ICONS, RUN_ICON } from './icons.js';
 import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, xpForLevel, levelForXp } from './data.js';
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +22,7 @@ export const UI = {
   init(game) {
     this.game = game;
     $('side-show').innerHTML = TAB_ICONS.inv;
+    $('run').onclick = () => game.toggleRun();
     for (const b of document.querySelectorAll('#tabs button[data-tab]')) {
       b.innerHTML = TAB_ICONS[b.dataset.tab];
       // Clicking the tab that is already open folds the panel away; clicking any tab opens it.
@@ -59,6 +60,11 @@ export const UI = {
     while (log.children.length > 7) log.removeChild(log.firstChild);
   },
   hover(html) { $('hover').innerHTML = html; },
+  energy(pct, running) {
+    $('enfill').style.width = pct + '%';
+    const b = $('run'), text = running ? 'Running' : 'Walking';
+    if (b.dataset.text !== text) { b.dataset.text = text; b.innerHTML = RUN_ICON + text; b.classList.toggle('on', running); }
+  },
   status(hp, max, coins) {
     $('hpfill').style.width = (100 * hp / max) + '%';
     $('hptext').textContent = `Health ${hp} / ${max}`;
@@ -208,6 +214,7 @@ export const UI = {
         '<b>Arrow keys</b> or A / D turn the camera, W / S tilt it.',
         '<b>Scroll</b> to zoom. Drag with the right button to turn.',
         '<b>Click the map</b> to walk a long way.',
+        'Press <b>R</b> or the boot button to run. Running uses energy; Endurance makes it last.',
         'Press <b>Tab</b> or the ✕ to hide this panel. Click an open tab again to fold it up.',
         '<b>Click a log</b> in your backpack to light a campfire, then click the fire to cook.',
         'Talk to <b>Granddad</b> by the house to get started.',

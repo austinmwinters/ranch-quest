@@ -6,9 +6,9 @@
 import { ICONS, SKILL_ICONS } from './icons.js';
 
 /* ------------------------------------------------------------- skills */
-export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining',
+export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining', 'Endurance',
                        'Attack', 'Strength', 'Defence', 'Health'];
-export const SKILL_ICON = { Woodcutting: '🪓', Firemaking: '🔥', Fishing: '🎣', Cooking: '🍳', Foraging: '🧺', Mining: '⛏️',
+export const SKILL_ICON = { Woodcutting: '🪓', Firemaking: '🔥', Fishing: '🎣', Cooking: '🍳', Foraging: '🧺', Mining: '⛏️', Endurance: '🥾',
                             Attack: '⚔️', Strength: '💪', Defence: '🛡️', Health: '❤️' };
 export const MAX_LEVEL = 60;
 
