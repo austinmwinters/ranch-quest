@@ -4,9 +4,9 @@
  */
 
 /* ------------------------------------------------------------- skills */
-export const SKILLS = ['Woodcutting', 'Fishing', 'Cooking', 'Foraging', 'Mining',
+export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining',
                        'Attack', 'Strength', 'Defence', 'Health'];
-export const SKILL_ICON = { Woodcutting: '🪓', Fishing: '🎣', Cooking: '🍳', Foraging: '🧺', Mining: '⛏️',
+export const SKILL_ICON = { Woodcutting: '🪓', Firemaking: '🔥', Fishing: '🎣', Cooking: '🍳', Foraging: '🧺', Mining: '⛏️',
                             Attack: '⚔️', Strength: '💪', Defence: '🛡️', Health: '❤️' };
 export const MAX_LEVEL = 60;
 
@@ -23,6 +23,7 @@ export function levelForXp(xp) {
  * stack  = many fit in one inventory slot
  * heal   = eating it restores this much health
  * tool   = [kind, bonus]  (a better tool makes the job go faster)
+ * burn   = [Firemaking level needed, experience, seconds the fire lasts]
  * equip  = [slot, attack bonus, strength bonus, defence bonus]            */
 export const ITEMS = {
   coins:        { name: 'Coins', icon: '🪙', stack: true, value: 1, examine: 'Folding money, more or less.' },
@@ -44,9 +45,10 @@ export const ITEMS = {
   boots:        { name: 'Snake boots', icon: '🥾', value: 150, equip: ['feet', 0, 0, 4], examine: 'Tall boots for tall grass.' },
   jacket:       { name: 'Canvas jacket', icon: '🧥', value: 350, equip: ['body', 0, 0, 7], examine: 'Tough as a feed sack.' },
 
-  oak_log:      { name: 'Oak log', icon: '🪵', value: 6, examine: 'Good firewood.' },
-  cedar_log:    { name: 'Cedar log', icon: '🪵', value: 12, examine: 'Smells wonderful.' },
-  pine_log:     { name: 'Pine log', icon: '🪵', value: 20, examine: 'Sticky with sap.' },
+  matches:      { name: 'Box of matches', icon: '🧨', value: 4, tool: ['fire', 0], examine: 'Strike-anywhere kitchen matches.' },
+  oak_log:      { name: 'Oak log', icon: '🪵', value: 6, burn: [1, 30, 90], examine: 'Good firewood. Burns slow and steady.' },
+  cedar_log:    { name: 'Cedar log', icon: '🪵', value: 12, burn: [5, 50, 120], examine: 'Smells wonderful on a fire.' },
+  pine_log:     { name: 'Pine log', icon: '🪵', value: 20, burn: [10, 80, 150], examine: 'Sticky with sap. Burns hot.' },
 
   raw_bluegill: { name: 'Raw bluegill', icon: '🐠', value: 5, raw: 'bluegill', examine: 'A hand-sized bluegill.' },
   raw_perch:    { name: 'Raw perch', icon: '🐟', value: 6, raw: 'perch', examine: 'A river perch.' },
@@ -143,7 +145,7 @@ export const MOBS = {
 
 /* What Adam the ranch hand sells: item and price. */
 export const SHOP = [
-  ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
+  ['matches', 8], ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
   ['machete', 260], ['bush_hook', 1000],
   ['straw_hat', 45], ['gloves', 60], ['boots', 220], ['jacket', 520],
 ];

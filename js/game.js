@@ -43,7 +43,8 @@ function loadState() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (raw) {
-      const s = Object.assign(freshState(), JSON.parse(raw));
+      const fresh = freshState(), s = Object.assign(fresh, JSON.parse(raw));
+      s.xp = Object.assign(freshState().xp, s.xp);                             // skills added since the save start at zero
       s.inv = s.inv.map(slot => (slot && ITEMS[slot.id] ? slot : null));     // forget items that no longer exist
       return s;
     }
@@ -579,7 +580,7 @@ function updatePlayer(dt) {
 /* An "activity" is something you keep doing every couple of seconds until
  * you walk away: chopping, fishing, mining, foraging, cooking. */
 function startActivity(type, target) {
-  const a = { type, target, timer: 1.4, anim: type === 'fish' ? 'fish' : type === 'cook' || type === 'forage' ? 'idle' : 'swing' };
+  const a = { type, target, timer: 1.4, anim: type === 'fish' ? 'fish' : type === 'cook' || type === 'forage' || type === 'light' ? 'idle' : 'swing' };
 
   if (type === 'chop') {
     const def = TREES[target.kind];
@@ -600,7 +601,11 @@ function startActivity(type, target) {
     if (target.ore === 'iron_ore' && level('Mining') < 10) return UI.log('You need Mining level 10 for iron.', 'bad');
     if (target.emptyUntil > time) return UI.log('There is nothing left to break off just now.');
     UI.log('You swing your pickaxe at the rock.');
+  } else if (type === 'light') {
+    a.log = target.log; a.timer = 1.2;
+    UI.log('You stack the wood and strike a match.');
   } else if (type === 'cook') {
+    if (!ents.includes(target)) return;
     if (!state.inv.some(s => s && ITEMS[s.id].raw)) return UI.log('You have nothing to cook.');
     a.timer = 0.9;
   }
@@ -616,6 +621,16 @@ function updateActivity(dt) {
   const roll = (skill, need, bonus) => rand() < clamp(0.34 + (level(skill) - need) * 0.014 + bonus, 0.2, 0.92);
   const full = (id) => freeSlots() === 0 && !(ITEMS[id].stack && countItem(id) > 0);
 
+  if (a.type === 'light') {
+    if (!countItem(a.log)) return stop();
+    const [need, xp, seconds] = ITEMS[a.log].burn;
+    if (rand() > clamp(0.55 + (level('Firemaking') - need) * 0.03, 0.3, 0.97)) { UI.log('The match goes out.'); return; }
+    removeItem(a.log); addXp('Firemaking', xp);
+    addEnt({ type: 'cook', fire: true, name: 'Campfire', x: t.x, z: t.z, r: 1.0, h: 1.2, reach: 3.2, model: M.makeFire(true),
+             ttl: seconds * (1 + level('Firemaking') * 0.02), examine: 'A crackling campfire. Good for cooking.' });
+    return stop('The fire catches. Click it to cook.', 'good');
+  }
+  if (a.type === 'cook' && !ents.includes(t)) return stop('The fire has burned out.');
   if (a.type === 'chop') {
     const def = TREES[t.kind];
     if (!t.alive) return stop();
@@ -648,10 +663,12 @@ function updateActivity(dt) {
     stop(`You break off some ${ITEMS[t.ore].name.toLowerCase()}.`);
   } else if (a.type === 'cook') {
     a.timer = 1.1;
-    const slot = state.inv.find(s => s && ITEMS[s.id].raw);
-    if (!slot) return stop('That is everything cooked.');
+    const raws = state.inv.filter(s => s && ITEMS[s.id].raw);
+    if (!raws.length) return stop('That is everything cooked.');
+    // cook whatever you are skilled enough for, and leave the rest raw
+    const slot = raws.find(s => COOKING[ITEMS[s.id].raw][0] <= level('Cooking'));
+    if (!slot) { const k = ITEMS[raws[0].id].raw; return stop(`You need Cooking level ${COOKING[k][0]} to cook ${k}.`, 'bad'); }
     const kind = ITEMS[slot.id].raw, [need, xp] = COOKING[kind];
-    if (level('Cooking') < need) return stop(`You need Cooking level ${need} to cook ${kind}.`, 'bad');
     removeItem(slot.id);
     if (rand() < clamp(0.3 - (level('Cooking') - need) * 0.03, 0.02, 0.5)) { addItem('burnt_fish'); UI.log(`You burn the ${kind}.`, 'bad'); }
     else { addItem(kind); addXp('Cooking', xp); UI.log(`You cook the ${kind}. It smells wonderful.`); }
@@ -829,12 +846,31 @@ function buy(id, price) {
   refresh();
 }
 
+/* Build a campfire from a log, just in front of where you stand. */
+function lightFire(logId) {
+  const [need] = ITEMS[logId].burn;
+  if (toolBonus('fire') < 0) return UI.log('You need a box of matches. Adam sells them.', 'bad');
+  if (level('Firemaking') < need) return UI.log(`You need Firemaking level ${need} to get ${ITEMS[logId].name.toLowerCase()}s burning.`, 'bad');
+  // try in front, then to each side, for a clear patch of dry ground
+  const yaw = player.model.rotation.y;
+  let place = null;
+  for (const turn of [0, 0.8, -0.8, 1.6, -1.6, 3.14]) {
+    const x = player.x + Math.sin(yaw + turn) * 1.8, z = player.z + Math.cos(yaw + turn) * 1.8;
+    if (tileFree(x, z) && !ents.some(e => e.type !== 'mob' && Math.hypot(e.x - x, e.z - z) < 1.6)) { place = { x, z }; break; }
+  }
+  if (!place) return UI.log("There's no room for a fire here.", 'bad');
+  stopAll();
+  face(player, place.x, place.z);
+  startActivity('light', { x: place.x, z: place.z, log: logId });
+}
+
 function invClick(i) {
   const s = state.inv[i]; if (!s) return;
   const it = ITEMS[s.id];
   if (UI.shopOpen()) sell(i, false);
   else if (it.heal) eat(i);
   else if (it.equip) equip(i);
+  else if (it.burn) lightFire(s.id);
   else UI.log(it.examine);
   refresh();
 }
@@ -848,6 +884,7 @@ function invMenu(i, x, y) {
   }
   if (it.heal) opts.push({ label: `Eat ${name}`, fn: act(() => eat(i)) });
   if (it.equip) opts.push({ label: `Wear ${name}`, fn: act(() => equip(i)) });
+  if (it.burn) opts.push({ label: `Light a fire with ${name}`, fn: () => lightFire(s.id) });
   opts.push({ label: `Drop ${name}`, fn: act(() => { dropLoot(s.id, s.n, player.x, player.z); state.inv[i] = null; }) });
   opts.push({ label: `Examine ${name}`, fn: () => UI.log(it.examine) });
   UI.menu(x, y, it.name, opts);
@@ -960,9 +997,9 @@ function talkTo(npc) {
   // Granddad hands over a starting kit the first time.
   if (npc.id === 'granddad' && !state.kit) {
     state.kit = true;
-    give('hatchet'); give('cane_pole'); state.gear.weapon = 'knife';
+    give('hatchet'); give('cane_pole'); give('matches'); state.gear.weapon = 'knife';
     refresh();
-    return UI.dialog(npc.name, `There you are, ${state.look ? state.look.name : 'kid'}! Glad you came out to the ranch. Here: my old hatchet and a cane pole, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.`,
+    return UI.dialog(npc.name, `There you are, ${state.look ? state.look.name : 'kid'}! Glad you came out to the ranch. Here: my old hatchet, a cane pole and a box of matches, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.`,
       [{ label: 'Thanks, Granddad. What needs doing?', fn: () => talkTo(npc) }, { label: "I'll have a look around." }]);
   }
   const mine = questsOf(npc.id);
@@ -1023,6 +1060,8 @@ function slowUpdate() {
   for (const e of [...ents]) {
     if (e.type === 'rock' && e.emptyUntil && time > e.emptyUntil) { e.emptyUntil = 0; e.model.scale.setScalar(1); }
     if (e.type === 'loot' && (e.ttl -= 0.5) <= 0) removeEnt(e);
+    if (e.fire && (e.ttl -= 0.5) <= 0) { removeEnt(e); if (dist(e, player) < 12) UI.log('The campfire burns down to ash.'); }
+    else if (e.fire && e.ttl < 12) e.model.scale.setScalar(0.5 + e.ttl / 24);       // dying down
     if (e.type === 'npc') e.mark.textContent = npcMark(e);
   }
   // arriving somewhere new
@@ -1155,6 +1194,9 @@ async function start() {
   resize();
   addEventListener('beforeunload', saveState);
   document.getElementById('loading').remove();
+  if (state.kit && !state.gotMatches && !countItem('matches')) { give('matches'); UI.log('Granddad left a box of matches in your pack. Click a log to light a fire.', 'quest'); }
+  state.gotMatches = true;
+  refresh();
   if (!state.look) openCreator();            // first visit: build your character
   else UI.log(`Welcome back to the ranch, ${state.look.name}.`, 'quest');
 

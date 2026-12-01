@@ -220,8 +220,13 @@ export function makeSmoker() {
 }
 
 /* A flickering fire for the fire ring. */
-export function makeFire() {
+export function makeFire(withLogs = false) {
   const g = new THREE.Group();
+  if (withLogs) {                          // a campfire the player built: crossed logs under the flame
+    const l1 = box(1.0, 0.16, 0.18, 0x5c4030, 0, 0.09, 0), l2 = box(1.0, 0.16, 0.18, 0x6e4c36, 0, 0.2, 0);
+    l1.rotation.y = 0.6; l2.rotation.y = -0.7;
+    g.add(l1, l2, box(0.7, 0.04, 0.7, 0x2a2624, 0, 0.02, 0));
+  }
   const a = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 5), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
   const b = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 5), new THREE.MeshBasicMaterial({ color: 0xffd84a }));
   a.position.y = 0.5; b.position.y = 0.42;

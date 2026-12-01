@@ -150,7 +150,7 @@ export const UI = {
         grid.appendChild(d);
       });
       body.appendChild(grid);
-      body.appendChild(el('div', 'small', '<br>Click to eat or wear. Right-click for more.'));
+      body.appendChild(el('div', 'small', '<br>Click to eat, wear or light. Right-click for more.'));
     }
 
     if (this.tab === 'skills') {
@@ -206,6 +206,7 @@ export const UI = {
         '<b>Scroll</b> to zoom. Drag with the right button to turn.',
         '<b>Click the map</b> to walk a long way.',
         'Press <b>Tab</b> or the ✕ to hide this panel. Click an open tab again to fold it up.',
+        '<b>Click a log</b> in your backpack to light a campfire, then click the fire to cook.',
         'Talk to <b>Granddad</b> by the house to get started.',
         'The game saves by itself.',
       ].join('<br><br>')));
