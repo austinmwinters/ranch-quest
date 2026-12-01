@@ -1,0 +1,207 @@
+/*
+ * ui.js - the panels around the 3D view: backpack, skills, quests, gear,
+ * the message log, right-click menus, conversations and the shop window.
+ * It only shows things; the game rules live in game.js.
+ */
+import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, xpForLevel, levelForXp } from './data.js';
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  return e;
+};
+
+export const UI = {
+  tab: 'inv',
+  game: null,            // set by init(): functions the panels call back into
+  bannerTimer: 0,
+
+  init(game) {
+    this.game = game;
+    for (const b of document.querySelectorAll('#tabs button')) {
+      b.onclick = () => { this.tab = b.dataset.tab; this.render(); };
+    }
+    // Any click elsewhere closes an open right-click menu.
+    window.addEventListener('pointerdown', (e) => { if (!$('menu').contains(e.target)) this.closeMenu(); }, true);
+    $('shop-close').onclick = () => this.closeShop();
+    $('side').addEventListener('contextmenu', (e) => e.preventDefault());
+  },
+
+  /* ---------------------------------------------------- small readouts */
+  log(text, cls = '') {
+    const log = $('log');
+    log.appendChild(el('div', cls, text));
+    while (log.children.length > 7) log.removeChild(log.firstChild);
+  },
+  hover(html) { $('hover').innerHTML = html; },
+  status(hp, max, coins) {
+    $('hpfill').style.width = (100 * hp / max) + '%';
+    $('hptext').textContent = `Health ${hp} / ${max}`;
+    $('coins').textContent = `🪙 ${coins}`;
+  },
+  banner(title, sub = '') {
+    $('banner-title').textContent = title;
+    $('banner-sub').textContent = sub;
+    $('banner').classList.add('show');
+    clearTimeout(this.bannerTimer);
+    this.bannerTimer = setTimeout(() => $('banner').classList.remove('show'), 3800);
+  },
+  label(cls, html = '') {
+    const e = el('div', 'label ' + cls, html);
+    $('labels').appendChild(e);
+    return e;
+  },
+
+  /* -------------------------------------------------- right-click menu */
+  menu(x, y, title, options) {
+    const m = $('menu');
+    m.innerHTML = '';
+    m.appendChild(el('div', 'title', title));
+    for (const o of options) {
+      const row = el('div', '', o.label);
+      row.onclick = () => { this.closeMenu(); o.fn(); };
+      m.appendChild(row);
+    }
+    const cancel = el('div', '', 'Cancel');
+    cancel.onclick = () => this.closeMenu();
+    m.appendChild(cancel);
+    m.classList.remove('hidden');
+    m.style.left = Math.min(x, innerWidth - m.offsetWidth - 6) + 'px';
+    m.style.top = Math.min(y, innerHeight - m.offsetHeight - 6) + 'px';
+  },
+  closeMenu() { $('menu').classList.add('hidden'); },
+
+  /* ----------------------------------------------------- conversations */
+  dialog(name, text, options) {
+    $('dialog-name').textContent = name;
+    $('dialog-text').textContent = text;
+    const box = $('dialog-options');
+    box.innerHTML = '';
+    for (const o of options && options.length ? options : [{ label: 'Goodbye.' }]) {
+      const b = el('button', '', o.label);
+      b.onclick = () => { this.closeDialog(); if (o.fn) o.fn(); };
+      box.appendChild(b);
+    }
+    $('dialog').classList.remove('hidden');
+  },
+  closeDialog() { $('dialog').classList.add('hidden'); },
+  dialogOpen() { return !$('dialog').classList.contains('hidden'); },
+
+  /* ------------------------------------------------------------- shop */
+  openShop(stock) {
+    const box = $('shop-stock');
+    box.innerHTML = '';
+    for (const [id, price] of stock) {
+      const it = ITEMS[id];
+      const row = el('div', 'stock', `<span class="icon">${it.icon}</span><span>${it.name}<br><span class="price">🪙 ${price}</span></span>`);
+      row.title = it.examine;
+      row.onclick = () => this.game.buy(id, price);
+      box.appendChild(row);
+    }
+    $('shop').classList.remove('hidden');
+    this.tab = 'inv';
+    this.render();
+  },
+  closeShop() { $('shop').classList.add('hidden'); },
+  shopOpen() { return !$('shop').classList.contains('hidden'); },
+
+  /* ------------------------------------------------------ side panels */
+  render() {
+    const g = this.game, s = g.state, body = $('tab-body');
+    for (const b of document.querySelectorAll('#tabs button')) b.classList.toggle('on', b.dataset.tab === this.tab);
+    body.innerHTML = '';
+
+    if (this.tab === 'inv') {
+      body.appendChild(el('h3', '', 'Backpack'));
+      const grid = el('div', 'slots');
+      s.inv.forEach((slot, i) => {
+        const d = el('div', 'slot');
+        if (slot) {
+          const it = ITEMS[slot.id];
+          d.innerHTML = it.icon + (slot.n > 1 ? `<span class="n">${slot.n}</span>` : '');
+          d.title = it.name;
+          d.onclick = () => g.invClick(i);
+          d.oncontextmenu = (e) => { e.preventDefault(); g.invMenu(i, e.clientX, e.clientY); };
+        }
+        grid.appendChild(d);
+      });
+      body.appendChild(grid);
+      body.appendChild(el('div', 'small', '<br>Click to eat or wear. Right-click for more.'));
+    }
+
+    if (this.tab === 'skills') {
+      body.appendChild(el('h3', '', 'Skills'));
+      let total = 0;
+      for (const name of SKILLS) {
+        const xp = s.xp[name], lv = levelForXp(xp);
+        total += lv;
+        const lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
+        const pct = lv >= MAX_LEVEL ? 100 : 100 * (xp - lo) / (hi - lo);
+        const row = el('div', 'skill', `<span>${SKILL_ICON[name]}</span><span>${name}</span><span class="lv">${lv}</span><div class="xpbar"><div style="width:${pct}%"></div></div>`);
+        row.title = lv >= MAX_LEVEL ? `${xp} experience` : `${xp} experience. ${hi - xp} more to level ${lv + 1}.`;
+        body.appendChild(row);
+      }
+      body.appendChild(el('div', 'small', `Total level ${total} · Combat level ${g.combatLevel()}`));
+    }
+
+    if (this.tab === 'quests') {
+      body.appendChild(el('h3', '', 'Quests'));
+      for (const q of g.questList()) {
+        body.appendChild(el('div', 'qrow ' + q.status, `<b>${q.name}</b><span class="small">${q.text}</span>`));
+      }
+    }
+
+    if (this.tab === 'gear') {
+      body.appendChild(el('h3', '', 'Wearing'));
+      for (const slotName of ['weapon', 'head', 'body', 'hands', 'feet']) {
+        const id = s.gear[slotName];
+        const row = el('div', 'gear-row', `<span class="small">${slotName}</span><span>${id ? ITEMS[id].icon + ' ' + ITEMS[id].name : '—'}</span>`);
+        if (id) { row.title = 'Click to take off'; row.onclick = () => g.unequip(slotName); }
+        body.appendChild(row);
+      }
+      const b = g.bonuses();
+      body.appendChild(el('div', 'small', `Attack +${b.attack} · Strength +${b.strength} · Defence +${b.defence}`));
+      body.appendChild(el('h3', '', '<br>When fighting, train'));
+      const styles = el('div', 'styles');
+      for (const name of ['Attack', 'Strength', 'Defence']) {
+        const btn = el('button', s.style === name ? 'on' : '', name);
+        btn.onclick = () => { s.style = name; this.render(); };
+        styles.appendChild(btn);
+      }
+      body.appendChild(styles);
+      body.appendChild(el('div', 'small', 'Attack helps you hit more often, Strength hits harder, Defence makes creatures miss.'));
+    }
+
+    if (this.tab === 'help') {
+      body.appendChild(el('h3', '', 'How to play'));
+      body.appendChild(el('div', 'small', [
+        '<b>Click</b> the ground to walk there.',
+        '<b>Click</b> a tree, fishing spot, person or creature to do the obvious thing.',
+        '<b>Right-click</b> (two-finger click) anything for all the choices.',
+        '<b>Arrow keys</b> or A / D turn the camera, W / S tilt it.',
+        '<b>Scroll</b> to zoom. Drag with the right button to turn.',
+        '<b>Click the map</b> to walk a long way.',
+        'Talk to <b>Granddad</b> by the house to get started.',
+        'The game saves by itself.',
+      ].join('<br><br>')));
+      const reset = el('button', '', 'Start over');
+      reset.style.marginTop = '12px';
+      reset.onclick = () => g.resetGame();
+      body.appendChild(reset);
+    }
+  },
+
+  /* -------------------------------------------------------------- map */
+  minimap(base, dots, player, scale) {
+    const c = $('minimap'), ctx = c.getContext('2d');
+    ctx.drawImage(base, 0, 0);
+    for (const d of dots) {
+      ctx.fillStyle = d.colour;
+      ctx.fillRect(d.x * scale - 1, d.z * scale - 1, 3, 3);
+    }
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000';
+    ctx.beginPath(); ctx.arc(player.x * scale, player.z * scale, 2.5, 0, 7); ctx.fill(); ctx.stroke();
+  },
+};

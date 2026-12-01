@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ranch Quest</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="labels"></div>
+
+<div id="hover"></div>
+<div id="status">
+  <div id="hpbar"><div id="hpfill"></div><span id="hptext"></span></div>
+  <div id="coins"></div>
+</div>
+<div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
+<div id="log"></div>
+
+<div id="side">
+  <canvas id="minimap" width="196" height="111" title="Click the map to walk there"></canvas>
+  <div id="tabs">
+    <button data-tab="inv" title="Backpack">🎒</button>
+    <button data-tab="skills" title="Skills">📈</button>
+    <button data-tab="quests" title="Quests">📜</button>
+    <button data-tab="gear" title="Gear and fighting">🛡️</button>
+    <button data-tab="help" title="How to play">❔</button>
+  </div>
+  <div id="tab-body"></div>
+</div>
+
+<div id="menu" class="hidden"></div>
+
+<div id="dialog" class="hidden">
+  <div id="dialog-name"></div>
+  <div id="dialog-text"></div>
+  <div id="dialog-options"></div>
+</div>
+
+<div id="shop" class="hidden">
+  <div id="shop-title">Dusty's Shop <button id="shop-close">Close</button></div>
+  <div id="shop-stock"></div>
+  <div id="shop-note">Click something to buy it. Click things in your backpack to sell them.</div>
+</div>
+
+<div id="loading">Loading the ranch…</div>
+<script type="module" src="js/game.js"></script>
+</body>
+</html>

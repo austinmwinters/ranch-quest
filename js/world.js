@@ -1,0 +1,476 @@
+/*
+ * world.js - the ranch itself: loading the land, drawing it, and answering
+ * questions about it (how high is the ground here? can I walk there? what is
+ * the route from A to B?).
+ *
+ * The data comes from web/data/world.json, which "make webdata" writes from
+ * the same terrain the PS2 game uses. Positions are in metres: +x is east,
+ * +z is south, +y is up.
+ */
+import * as THREE from '../vendor/three.module.min.js';
+
+// Colours in this game are written exactly as they should appear on screen.
+THREE.ColorManagement.enabled = false;
+
+export const TILE = 2;                 // walking grid: 2 m squares
+export const world = {};               // filled in by loadWorld()
+export const nav = { w: 0, h: 0, blocked: null, reach: null };
+
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+// Tree kinds, in the same order as the PS2 game.
+export const PINE = 0, OAK = 1, CEDAR = 2, PECAN = 3, BUSH = 4;
+
+/* ------------------------------------------------------------ loading */
+
+export async function loadWorld() {
+  const d = await (await fetch('data/world.json')).json();
+  Object.assign(world, d);
+  world.vw = d.gw + 1;
+  world.vh = d.gh + 1;
+  world.sizeX = d.gw * d.cell;
+  world.sizeZ = d.gh * d.cell;
+
+  // Trees arrive as a flat list of numbers; turn them into objects.
+  world.treeList = [];
+  for (let i = 0; i < d.trees.length; i += 6) {
+    addTree(d.trees[i], d.trees[i + 1], d.trees[i + 2], d.trees[i + 3], d.trees[i + 4],
+            0.88 + 0.24 * d.trees[i + 5] / 31);
+  }
+  for (let i = 0; i < d.pecans.length; i += 3) {
+    addTree(d.pecans[i], d.pecans[i + 1], PECAN, d.pecans[i + 2], 0.42, 0.9 + 0.05 * (i % 5));
+  }
+  buildNav();
+}
+
+function addTree(x, z, kind, height, trunk, shade) {
+  const pickRadius = [0.17, 0.24, 0.22, 0.32, 0.6][kind] * height;
+  world.treeList.push({
+    isTree: true, id: world.treeList.length, x, z, y: ground(x, z), kind, height, trunk, shade,
+    r: pickRadius, h: height, alive: true, respawn: 0, emptyUntil: 0,
+  });
+}
+
+/* ------------------------------------------------------- land lookups */
+
+export function ground(x, z) {
+  const c = world.cell, fx = x / c, fz = z / c;
+  const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
+  const h = (a, b) => world.height[clamp(b, 0, world.vh - 1) * world.vw + clamp(a, 0, world.vw - 1)] * 0.01;
+  const h00 = h(ix, iz), h10 = h(ix + 1, iz), h01 = h(ix, iz + 1), h11 = h(ix + 1, iz + 1);
+  return (h00 + (h10 - h00) * tx) * (1 - tz) + (h01 + (h11 - h01) * tx) * tz;
+}
+
+export function zoneAt(x, z) {
+  const cx = clamp(Math.floor(x / world.cell), 0, world.gw - 1);
+  const cz = clamp(Math.floor(z / world.cell), 0, world.gh - 1);
+  return world.zone[cz * world.gw + cx];
+}
+
+/* Height of the water surface here, or -1000 on dry land. */
+export function waterLevel(x, z) {
+  const zone = zoneAt(x, z);
+  return zone >= 10 ? world.waterLevels[zone - 10] : -1000;
+}
+
+export function onDam(x, z, extra) {
+  const d = world.dam, dx = x - d.x, dz = z - d.z;
+  const lx = dx * d.cos - dz * d.sin, lz = dx * d.sin + dz * d.cos;
+  return Math.abs(lx) <= d.halfLen && Math.abs(lz) <= d.halfWidth + extra;
+}
+
+/* Height a person stands at: the ground, or the top of the dam. */
+export function standY(x, z) {
+  const g = ground(x, z);
+  if (onDam(x, z, 0.9) && world.dam.top > g) return world.dam.top;
+  return g;
+}
+
+/* ------------------------------------------------------- walking grid */
+
+function buildNav() {
+  const w = nav.w = Math.floor(world.sizeX / TILE), h = nav.h = Math.floor(world.sizeZ / TILE);
+  const blocked = nav.blocked = new Uint8Array(w * h);
+
+  for (let tz = 0; tz < h; tz++) {
+    for (let tx = 0; tx < w; tx++) {
+      const x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
+      let b = 0;
+      if (x < 6 || z < 6 || x > world.sizeX - 6 || z > world.sizeZ - 6) b = 1;   // map edge
+      else if (onDam(x, z, 0.9)) b = 0;                                          // the dam is a bridge
+      else if (waterLevel(x, z) - ground(x, z) > 0.12) b = 1;                    // water: no swimming
+      blocked[tz * w + tx] = b;
+    }
+  }
+  // Buildings and vehicles: rectangles that may be turned.
+  const B = world.boxes, margin = 0.7;
+  for (let i = 0; i < B.length; i += 6) {
+    const bx = B[i], bz = B[i + 1], hx = B[i + 2] + margin, hz = B[i + 3] + margin, s = B[i + 4], c = B[i + 5];
+    const reach = Math.hypot(hx, hz) + TILE;
+    for (let tz = Math.floor((bz - reach) / TILE); tz <= Math.floor((bz + reach) / TILE); tz++) {
+      for (let tx = Math.floor((bx - reach) / TILE); tx <= Math.floor((bx + reach) / TILE); tx++) {
+        if (tx < 0 || tz < 0 || tx >= w || tz >= h) continue;
+        const dx = (tx + 0.5) * TILE - bx, dz = (tz + 0.5) * TILE - bz;
+        if (Math.abs(dx * c - dz * s) < hx && Math.abs(dx * s + dz * c) < hz) blocked[tz * w + tx] = 1;
+      }
+    }
+  }
+  const blockPoint = (x, z) => {
+    const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+    if (tx >= 0 && tz >= 0 && tx < w && tz < h) blocked[tz * w + tx] = 1;
+  };
+  for (let i = 0; i < world.circles.length; i += 3) blockPoint(world.circles[i], world.circles[i + 1]);
+  for (const t of world.treeList) if (t.trunk > 0) blockPoint(t.x, t.z);
+}
+
+/* Mark an extra spot as solid (used for things the game adds, like rocks). */
+export function blockTile(x, z) {
+  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+  if (tx >= 0 && tz >= 0 && tx < nav.w && tz < nav.h) nav.blocked[tz * nav.w + tx] = 1;
+}
+
+/* Work out which tiles can be walked to from the starting point. */
+export function computeReach(x, z) {
+  const { w, h, blocked } = nav, reach = nav.reach = new Uint8Array(w * h);
+  const start = Math.floor(z / TILE) * w + Math.floor(x / TILE), stack = [start];
+  reach[start] = 1;
+  while (stack.length) {
+    const i = stack.pop(), tx = i % w, tz = (i - tx) / w;
+    if (tx > 0 && !blocked[i - 1] && !reach[i - 1]) { reach[i - 1] = 1; stack.push(i - 1); }
+    if (tx < w - 1 && !blocked[i + 1] && !reach[i + 1]) { reach[i + 1] = 1; stack.push(i + 1); }
+    if (tz > 0 && !blocked[i - w] && !reach[i - w]) { reach[i - w] = 1; stack.push(i - w); }
+    if (tz < h - 1 && !blocked[i + w] && !reach[i + w]) { reach[i + w] = 1; stack.push(i + w); }
+  }
+}
+
+export function tileFree(x, z) {
+  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+  if (tx < 0 || tz < 0 || tx >= nav.w || tz >= nav.h) return false;
+  return !nav.blocked[tz * nav.w + tx];
+}
+
+function tileReachable(tx, tz) {
+  if (tx < 0 || tz < 0 || tx >= nav.w || tz >= nav.h) return false;
+  return nav.reach[tz * nav.w + tx] === 1;
+}
+
+/* The closest spot to (x, z) that can actually be walked to, or null. */
+export function nearestFree(x, z, maxTiles = 16) {
+  const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
+  let best = null, bestD = 1e9;
+  for (let r = 0; r <= maxTiles; r++) {
+    for (let dz = -r; dz <= r; dz++) {
+      for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;     // just the ring
+        if (!tileReachable(cx + dx, cz + dz)) continue;
+        const px = (cx + dx + 0.5) * TILE, pz = (cz + dz + 0.5) * TILE;
+        const d = (px - x) ** 2 + (pz - z) ** 2;
+        if (d < bestD) { bestD = d; best = { x: px, z: pz }; }
+      }
+    }
+    if (best && r * TILE > Math.sqrt(bestD) + TILE) break;
+    if (best && r > 2) break;
+  }
+  return best;
+}
+
+/* Can you walk in a straight line between two points? */
+export function clearLine(x0, z0, x1, z1) {
+  const d = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(d / 0.5);
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0;
+    if (!tileFree(x0 + (x1 - x0) * t, z0 + (z1 - z0) * t)) return false;
+  }
+  return true;
+}
+
+/* ------------------------------------------------------- route finding
+ * A* search over the walking grid. Returns a list of points to walk
+ * through, or null if there is no way. If `reach` is given, the route ends
+ * as soon as it gets within that many metres of the target (for walking up
+ * to a tree, a fishing spot, a person...). */
+let gScore, cameFrom, stamp, stampNo = 0, heap, heapF;
+
+export function findPath(sx, sz, tx, tz, reach = 0) {
+  const { w, h, blocked } = nav;
+  if (!gScore) {
+    gScore = new Float32Array(w * h); cameFrom = new Int32Array(w * h);
+    stamp = new Uint32Array(w * h); heap = new Int32Array(w * h * 2); heapF = new Float32Array(w * h);
+  }
+  // Start on a walkable tile.
+  let s = { x: sx, z: sz };
+  if (!tileFree(sx, sz)) { s = nearestFree(sx, sz, 6); if (!s) return null; }
+  // With no reach, aim for the nearest walkable spot to the click.
+  let exact = reach === 0 && tileFree(tx, tz) && tileReachable(Math.floor(tx / TILE), Math.floor(tz / TILE));
+  if (reach === 0 && !exact) {
+    const n = nearestFree(tx, tz); if (!n) return null;
+    tx = n.x; tz = n.z;
+  }
+  const start = Math.floor(s.z / TILE) * w + Math.floor(s.x / TILE);
+  const goalTile = Math.floor(tz / TILE) * w + Math.floor(tx / TILE);
+  const reach2 = reach * reach;
+  const isGoal = (i) => {
+    if (reach === 0) return i === goalTile;
+    const x = (i % w + 0.5) * TILE, z = (Math.floor(i / w) + 0.5) * TILE;
+    return (x - tx) ** 2 + (z - tz) ** 2 <= reach2;
+  };
+  const heur = (i) => {
+    const x = (i % w + 0.5) * TILE, z = (Math.floor(i / w) + 0.5) * TILE;
+    return Math.max(0, Math.hypot(x - tx, z - tz) - reach);
+  };
+
+  stampNo++;
+  let n = 0;
+  const push = (i) => {                       // binary heap ordered by heapF
+    let k = n++; heap[k] = i;
+    while (k > 0) {
+      const p = (k - 1) >> 1;
+      if (heapF[heap[p]] <= heapF[heap[k]]) break;
+      const t = heap[p]; heap[p] = heap[k]; heap[k] = t; k = p;
+    }
+  };
+  const pop = () => {
+    const top = heap[0]; heap[0] = heap[--n];
+    let k = 0;
+    for (;;) {
+      const l = k * 2 + 1, r = l + 1; let m = k;
+      if (l < n && heapF[heap[l]] < heapF[heap[m]]) m = l;
+      if (r < n && heapF[heap[r]] < heapF[heap[m]]) m = r;
+      if (m === k) break;
+      const t = heap[m]; heap[m] = heap[k]; heap[k] = t; k = m;
+    }
+    return top;
+  };
+
+  gScore[start] = 0; cameFrom[start] = -1; stamp[start] = stampNo; heapF[start] = heur(start);
+  push(start);
+  let found = -1, guard = 0;
+  while (n > 0 && guard++ < 200000) {
+    const cur = pop();
+    if (isGoal(cur)) { found = cur; break; }
+    const cx = cur % w, cz = (cur - cx) / w, g = gScore[cur];
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= w || nz >= h) continue;
+        const ni = nz * w + nx;
+        if (blocked[ni]) continue;
+        if (dx && dz && (blocked[cz * w + nx] || blocked[nz * w + cx])) continue;   // no corner cutting
+        const ng = g + (dx && dz ? 1.4142 : 1) * TILE;
+        if (stamp[ni] === stampNo && ng >= gScore[ni]) continue;
+        stamp[ni] = stampNo; gScore[ni] = ng; cameFrom[ni] = cur;
+        heapF[ni] = ng + heur(ni);
+        if (n < heap.length - 1) push(ni);
+      }
+    }
+  }
+  if (found < 0) return null;
+
+  // Walk back from the goal to get the list of tiles, then straighten it.
+  const pts = [];
+  for (let i = found; i !== -1; i = cameFrom[i]) pts.push({ x: (i % w + 0.5) * TILE, z: (Math.floor(i / w) + 0.5) * TILE });
+  pts.reverse();
+  pts[0] = { x: s.x, z: s.z };
+  if (exact) pts[pts.length - 1] = { x: tx, z: tz };
+
+  const out = [pts[0]];
+  let i = 0;
+  while (i < pts.length - 1) {
+    let j = Math.min(pts.length - 1, i + 60);
+    while (j > i + 1 && !clearLine(pts[i].x, pts[i].z, pts[j].x, pts[j].z)) j--;
+    out.push(pts[j]); i = j;
+  }
+  return out;
+}
+
+/* Where does a ray from the camera hit the land (or water)? */
+export function rayGround(o, d) {
+  let prev = 0;
+  for (let t = 1; t < 900; t += 1.5) {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
+    if (y <= Math.max(ground(x, z), waterLevel(x, z))) {
+      let lo = prev, hi = t;
+      for (let k = 0; k < 12; k++) {
+        const m = (lo + hi) / 2, mx = o.x + d.x * m, mz = o.z + d.z * m;
+        if (o.y + d.y * m <= Math.max(ground(mx, mz), waterLevel(mx, mz))) hi = m; else lo = m;
+      }
+      return { t: hi, x: o.x + d.x * hi, z: o.z + d.z * hi };
+    }
+    prev = t;
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------ drawing */
+
+/* Give every corner of a shape one colour, and drop what we don't need. */
+export function tint(geo, hex) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  const n = g.attributes.position.count, c = new Float32Array(n * 3), col = new THREE.Color(hex);
+  for (let i = 0; i < n; i++) { c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.deleteAttribute('uv');
+  return g;
+}
+
+/* Join several shapes into one. */
+export function merge(geos) {
+  let total = 0;
+  for (const g of geos) total += g.attributes.position.count;
+  const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), col = new Float32Array(total * 3);
+  let o = 0;
+  for (const g of geos) {
+    pos.set(g.attributes.position.array, o); nor.set(g.attributes.normal.array, o);
+    col.set(g.attributes.color.array, o); o += g.attributes.position.count * 3;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return out;
+}
+
+const cone = (r, h, y, hex) => tint(new THREE.ConeGeometry(r, h, 6).translate(0, y + h / 2, 0), hex);
+const blob = (r, halfH, y, hex) => tint(new THREE.SphereGeometry(1, 6, 4).scale(r, halfH, r).translate(0, y, 0), hex);
+const trunk = (halfW, h) => tint(new THREE.BoxGeometry(halfW * 2, h, halfW * 2).translate(0, h / 2, 0), 0x5c4838);
+
+/* One model per kind of tree, 1 unit tall; each tree is a scaled copy. */
+function treeModels() {
+  return [
+    merge([trunk(0.018, 0.7), cone(0.26, 0.30, 0.48, 0x2c5c38), cone(0.20, 0.34, 0.66, 0x316640)]),  // pine
+    merge([trunk(0.026, 0.5), blob(0.34, 0.32, 0.68, 0x467c38)]),                                    // oak
+    merge([cone(0.26, 0.94, 0.06, 0x244a32)]),                                                       // cedar
+    merge([trunk(0.032, 0.5), blob(0.46, 0.32, 0.68, 0x568a3e)]),                                    // pecan
+    merge([blob(0.75, 0.5, 0.5, 0x547c3a)]),                                                         // bush
+  ];
+}
+
+let treeMeshes = [], stumpMesh = null;
+const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
+const UP = new THREE.Vector3(0, 1, 0);
+
+function treeMatrix(t, scale) {
+  tmpQ.setFromAxisAngle(UP, t.id * 1.7);
+  return tmpM.compose(tmpP.set(t.x, t.y - 0.1, t.z), tmpQ, tmpS.set(scale, scale, scale));
+}
+
+/* Show a tree standing, or as a stump after it has been cut down. */
+export function setTreeAlive(t, alive) {
+  t.alive = alive;
+  const mesh = treeMeshes[t.kind];
+  mesh.setMatrixAt(t.slot, treeMatrix(t, alive ? t.height : 0));
+  mesh.instanceMatrix.needsUpdate = true;
+  stumpMesh.setMatrixAt(t.id, treeMatrix(t, alive ? 0 : 1));
+  stumpMesh.instanceMatrix.needsUpdate = true;
+}
+
+export function buildScene(scene) {
+  const { vw, vh, cell, gw, gh } = world;
+
+  // --- the land: one corner per grid point, coloured from the aerial photo
+  const pos = new Float32Array(vw * vh * 3), col = new Float32Array(vw * vh * 3);
+  for (let z = 0; z < vh; z++) {
+    for (let x = 0; x < vw; x++) {
+      const i = z * vw + x;
+      pos[i * 3] = x * cell; pos[i * 3 + 1] = world.height[i] * 0.01; pos[i * 3 + 2] = z * cell;
+      col[i * 3] = world.colour[i * 3] / 255; col[i * 3 + 1] = world.colour[i * 3 + 1] / 255;
+      col[i * 3 + 2] = world.colour[i * 3 + 2] / 255;
+    }
+  }
+  const idx = new Uint32Array(gw * gh * 6);
+  let k = 0;
+  for (let z = 0; z < gh; z++) {
+    for (let x = 0; x < gw; x++) {
+      const a = z * vw + x, b = a + 1, c = a + vw, d = c + 1;
+      idx[k++] = a; idx[k++] = c; idx[k++] = b; idx[k++] = b; idx[k++] = c; idx[k++] = d;
+    }
+  }
+  const land = new THREE.BufferGeometry();
+  land.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  land.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  land.setIndex(new THREE.BufferAttribute(idx, 1));
+  scene.add(new THREE.Mesh(land, new THREE.MeshBasicMaterial({ vertexColors: true })));
+
+  // --- water: a flat square over every water cell
+  const wp = [], wc = [];
+  const quad = (a, b, c, d, colr) => {
+    for (const p of [a, b, c, a, c, d]) { wp.push(p[0], p[1], p[2]); wc.push(colr[0], colr[1], colr[2]); }
+  };
+  const zoneOf = (x, z) => world.zone[clamp(z, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
+  for (let z = 0; z < gh; z++) {
+    for (let x = 0; x < gw; x++) {
+      const zone = zoneOf(x, z);
+      if (zone < 10) continue;
+      const y = world.waterLevels[zone - 10], x0 = x * cell, x1 = x0 + cell, z0 = z * cell, z1 = z0 + cell;
+      const base = zone === 12 ? [0.2, 0.35, 0.52] : [0.25, 0.47, 0.42];
+      const s = 0.97 + 0.04 * Math.sin(x * 0.31 + z * 0.23);
+      quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], base.map(v => v * s));
+      // white water where the upper pool drops to the lower river
+      const east = zoneOf(x + 1, z), south = zoneOf(x, z + 1), white = [0.91, 0.94, 0.94];
+      if (east >= 10 && east !== zone) { const y2 = world.waterLevels[east - 10]; quad([x1, y, z0], [x1, y, z1], [x1, y2, z1], [x1, y2, z0], white); }
+      if (south >= 10 && south !== zone) { const y2 = world.waterLevels[south - 10]; quad([x0, y, z1], [x1, y, z1], [x1, y2, z1], [x0, y2, z1], white); }
+    }
+  }
+  const water = new THREE.BufferGeometry();
+  water.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wp), 3));
+  water.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wc), 3));
+  const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+  scene.add(new THREE.Mesh(water, waterMat));
+
+  // --- buildings, vehicles and the dam, exactly as modelled for the PS2 game
+  const props = new THREE.BufferGeometry();
+  props.setAttribute('position', new THREE.BufferAttribute(new Float32Array(world.meshPos), 3));
+  props.setAttribute('color', new THREE.BufferAttribute(new Float32Array(world.meshCol.map(v => v / 255)), 3));
+  scene.add(new THREE.Mesh(props, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+
+  // --- trees: thousands of copies of five models
+  const models = treeModels();
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const shade = new THREE.Color();
+  for (let kind = 0; kind < 5; kind++) {
+    const list = world.treeList.filter(t => t.kind === kind);
+    const mesh = new THREE.InstancedMesh(models[kind], mat, list.length);
+    list.forEach((t, slot) => {
+      t.slot = slot;
+      mesh.setMatrixAt(slot, treeMatrix(t, t.height));
+      mesh.setColorAt(slot, shade.setRGB(t.shade, t.shade, t.shade));
+    });
+    mesh.frustumCulled = false;
+    treeMeshes[kind] = mesh;
+    scene.add(mesh);
+  }
+  const stumpGeo = tint(new THREE.CylinderGeometry(0.3, 0.38, 0.6, 6).translate(0, 0.3, 0), 0x6e553f);
+  stumpMesh = new THREE.InstancedMesh(stumpGeo, mat, world.treeList.length);
+  for (const t of world.treeList) stumpMesh.setMatrixAt(t.id, treeMatrix(t, 0));
+  stumpMesh.frustumCulled = false;
+  scene.add(stumpMesh);
+
+  return { waterMat };
+}
+
+/* A small picture of the whole ranch for the corner map. */
+export function minimapImage() {
+  const c = document.createElement('canvas');
+  c.width = world.gw; c.height = world.gh;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(world.gw, world.gh);
+  for (let z = 0; z < world.gh; z++) {
+    for (let x = 0; x < world.gw; x++) {
+      const zone = world.zone[z * world.gw + x], v = (z * world.vw + x) * 3, o = (z * world.gw + x) * 4;
+      let r = world.colour[v], g = world.colour[v + 1], b = world.colour[v + 2];
+      if (zone >= 10) { r = zone === 12 ? 56 : 66; g = zone === 12 ? 96 : 124; b = zone === 12 ? 140 : 116; }
+      else if (zone === 1 || zone === 2) { r *= 0.62; g *= 0.74; b *= 0.6; }
+      img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  // buildings as light squares
+  ctx.fillStyle = '#e8e4d8';
+  for (let i = 0; i < world.boxes.length; i += 6) {
+    const hx = world.boxes[i + 2], hz = world.boxes[i + 3];
+    if (hx * hz < 6) continue;
+    ctx.fillRect((world.boxes[i] - hx) / world.cell, (world.boxes[i + 1] - hz) / world.cell,
+                 Math.max(1, hx * 2 / world.cell), Math.max(1, hz * 2 / world.cell));
+  }
+  return c;
+}

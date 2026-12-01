@@ -1,0 +1,178 @@
+/*
+ * models.js - what people, animals and objects look like.
+ * Everything is built from coloured boxes, so there are no model files.
+ * Models face +z; the game turns them to face where they are going.
+ */
+import * as THREE from '../vendor/three.module.min.js';
+
+const unitBox = new THREE.BoxGeometry(1, 1, 1);
+const mats = new Map();
+function mat(hex) {
+  if (!mats.has(hex)) mats.set(hex, new THREE.MeshLambertMaterial({ color: hex }));
+  return mats.get(hex);
+}
+
+/* A box w wide, h tall, d deep, centred at (x, y, z). */
+function box(w, h, d, hex, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(unitBox, mat(hex));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  return m;
+}
+
+/* A limb that swings from its top end. */
+function limb(w, len, d, hex, x, y, z) {
+  const pivot = new THREE.Group();
+  pivot.position.set(x, y, z);
+  pivot.add(box(w, len, d, hex, 0, -len / 2, 0));
+  return pivot;
+}
+
+/* ------------------------------------------------------------- people */
+export function makePerson({ shirt = 0xf2f2ee, pants = 0x3f5f92, hat = 0xb23a32, skin = 0xd9a882, brim = false } = {}) {
+  const g = new THREE.Group();
+  const legL = limb(0.22, 0.9, 0.24, pants, 0.14, 0.9, 0), legR = limb(0.22, 0.9, 0.24, pants, -0.14, 0.9, 0);
+  const armL = limb(0.16, 0.7, 0.18, shirt, 0.37, 1.58, 0), armR = limb(0.16, 0.7, 0.18, shirt, -0.37, 1.58, 0);
+  armL.add(box(0.15, 0.14, 0.17, skin, 0, -0.74, 0));
+  armR.add(box(0.15, 0.14, 0.17, skin, 0, -0.74, 0));
+  const tool = box(0.06, 1.0, 0.06, 0x7a5a3a, 0, -0.8, 0.35);      // a stick held in the right hand
+  tool.rotation.x = Math.PI / 2.4;
+  tool.visible = false;
+  armR.add(tool);
+  g.add(legL, legR, armL, armR,
+        box(0.58, 0.72, 0.32, shirt, 0, 1.26, 0),
+        box(0.34, 0.34, 0.34, skin, 0, 1.8, 0),
+        box(0.37, 0.14, 0.37, hat, 0, 2.02, 0),
+        brim ? box(0.66, 0.04, 0.66, hat, 0, 1.96, 0) : box(0.34, 0.04, 0.2, hat, 0, 1.96, 0.26));
+  g.userData = { legL, legR, armL, armR, tool, person: true };
+  return g;
+}
+
+/* mode: 'idle', 'walk', 'swing' (chop, mine, fight) or 'fish' */
+export function animatePerson(g, t, mode) {
+  const u = g.userData;
+  let leg = 0, aL = 0, aR = 0;
+  if (mode === 'walk') { leg = Math.sin(t * 11) * 0.75; aL = -leg * 0.8; aR = leg * 0.8; }
+  else if (mode === 'swing') { aR = -1.5 + Math.sin(t * 9) * 0.9; }
+  else if (mode === 'fish') { aR = -1.0 + Math.sin(t * 2) * 0.08; }
+  u.legL.rotation.x = leg; u.legR.rotation.x = -leg;
+  u.armL.rotation.x = aL; u.armR.rotation.x = aR;
+  u.tool.visible = mode === 'swing' || mode === 'fish';
+  u.tool.scale.y = mode === 'fish' ? 2.2 : 1.0;
+}
+
+/* ------------------------------------------------------------ animals */
+function quadruped({ body, belly = body, len, tall, wide, leg, head, snout = 0, tail = 0, ears = 0 }) {
+  const g = new THREE.Group(), legs = [];
+  g.add(box(wide, tall, len, body, 0, leg + tall / 2, 0));
+  for (const sx of [1, -1]) for (const sz of [1, -1]) {
+    const l = limb(wide * 0.26, leg, wide * 0.26, belly, sx * wide * 0.32, leg, sz * len * 0.36);
+    legs.push(l); g.add(l);
+  }
+  const hy = leg + tall * 0.75, hz = len / 2 + head * 0.35;
+  g.add(box(head, head, head, body, 0, hy, hz));
+  if (snout) g.add(box(head * 0.55, head * 0.5, snout, belly, 0, hy - head * 0.12, hz + head / 2 + snout / 2));
+  if (ears) for (const sx of [1, -1]) g.add(box(head * 0.25, ears, head * 0.15, body, sx * head * 0.32, hy + head / 2 + ears / 2, hz - head * 0.2));
+  if (tail) g.add(box(wide * 0.16, wide * 0.16, tail, body, 0, leg + tall * 0.8, -len / 2 - tail / 2));
+  g.userData = { legs };
+  return g;
+}
+
+export function makeMob(kind) {
+  if (kind === 'hog') return quadruped({ body: 0x3c3430, belly: 0x2a2422, len: 1.3, tall: 0.6, wide: 0.55, leg: 0.4, head: 0.42, snout: 0.28, tail: 0.15, ears: 0.14 });
+  if (kind === 'tusker') {
+    const g = quadruped({ body: 0x2a2220, belly: 0x1c1716, len: 2.1, tall: 1.0, wide: 0.95, leg: 0.6, head: 0.7, snout: 0.45, tail: 0.25, ears: 0.2 });
+    for (const sx of [1, -1]) g.add(box(0.07, 0.3, 0.07, 0xf0ead8, sx * 0.24, 1.25, 1.75));
+    return g;
+  }
+  if (kind === 'coyote') return quadruped({ body: 0x9a8a72, belly: 0xc9bca6, len: 1.1, tall: 0.38, wide: 0.32, leg: 0.5, head: 0.3, snout: 0.22, tail: 0.5, ears: 0.16 });
+  if (kind === 'armadillo') return quadruped({ body: 0x8f8778, belly: 0x6f675a, len: 0.6, tall: 0.3, wide: 0.36, leg: 0.12, head: 0.18, snout: 0.14, tail: 0.3 });
+  // copperhead: a row of flat segments that wiggle
+  const g = new THREE.Group(), segs = [];
+  for (let i = 0; i < 6; i++) {
+    const s = box(0.14, 0.1, 0.26, i % 2 ? 0x8a4a2a : 0xc08a52, 0, 0.06, 0.6 - i * 0.24);
+    segs.push(s); g.add(s);
+  }
+  g.add(box(0.18, 0.11, 0.2, 0xb0703c, 0, 0.07, 0.82));
+  g.userData = { segs };
+  return g;
+}
+
+export function makeDog(coat) {
+  return quadruped({ body: coat, belly: 0xe8e0d0, len: 0.85, tall: 0.34, wide: 0.3, leg: 0.36, head: 0.28, snout: 0.16, tail: 0.3, ears: 0.12 });
+}
+
+export function animateAnimal(g, t, moving) {
+  const u = g.userData;
+  if (u.legs) {
+    const s = moving ? Math.sin(t * 12) * 0.6 : 0;
+    u.legs[0].rotation.x = s; u.legs[3].rotation.x = s; u.legs[1].rotation.x = -s; u.legs[2].rotation.x = -s;
+  }
+  if (u.segs) u.segs.forEach((seg, i) => { seg.position.x = Math.sin(t * (moving ? 9 : 2) + i * 0.9) * 0.07; });
+}
+
+/* ------------------------------------------------------------ objects */
+export function makeRock(hex) {
+  const g = new THREE.Group();
+  const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 0), new THREE.MeshLambertMaterial({ color: hex, flatShading: true }));
+  m.scale.set(1.2, 0.75, 1.0); m.position.y = 0.35;
+  g.add(m);
+  g.userData = { rock: m };
+  return g;
+}
+
+/* The barrel smoker by the house, for cooking. */
+export function makeSmoker() {
+  const g = new THREE.Group();
+  g.add(box(1.3, 0.6, 0.6, 0x26262a, 0, 1.0, 0), box(0.12, 0.9, 0.12, 0x26262a, 0.55, 1.6, 0));
+  for (const sx of [1, -1]) for (const sz of [1, -1]) g.add(box(0.07, 0.7, 0.07, 0x3a3a3e, sx * 0.55, 0.35, sz * 0.22));
+  g.add(box(0.5, 0.05, 0.4, 0x8a6a48, -0.95, 0.95, 0));
+  return g;
+}
+
+/* A flickering fire for the fire ring. */
+export function makeFire() {
+  const g = new THREE.Group();
+  const a = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 5), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
+  const b = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 5), new THREE.MeshBasicMaterial({ color: 0xffd84a }));
+  a.position.y = 0.5; b.position.y = 0.42;
+  g.add(a, b);
+  g.userData = { flame: a };
+  return g;
+}
+
+/* Rings on the water that show where the fish are biting. */
+export function makeFishingSpot() {
+  const g = new THREE.Group(), rings = [];
+  for (let i = 0; i < 3; i++) {
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 16),
+      new THREE.MeshBasicMaterial({ color: 0xe8f4f4, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06;
+    rings.push(ring); g.add(ring);
+  }
+  g.userData = { rings };
+  return g;
+}
+
+export function animateFishingSpot(g, t) {
+  g.userData.rings.forEach((ring, i) => {
+    const phase = (t * 0.5 + i / 3) % 1;
+    ring.scale.setScalar(0.4 + phase * 2.2);
+    ring.material.opacity = 0.8 * (1 - phase);
+  });
+}
+
+/* A little bundle on the ground: something you can pick up. */
+export function makeLoot() {
+  const g = new THREE.Group();
+  g.add(box(0.4, 0.3, 0.4, 0xc8a050, 0, 0.15, 0), box(0.44, 0.06, 0.1, 0x7a3a2a, 0, 0.2, 0));
+  return g;
+}
+
+/* The yellow ring under whatever you last clicked. */
+export function makeMarker() {
+  const m = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 20),
+    new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}

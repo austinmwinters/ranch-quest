@@ -1,0 +1,1094 @@
+/*
+ * game.js - Ranch Quest: the rules and the main loop.
+ *
+ * How it fits together:
+ *   world.js   the land, trees, buildings, and finding walking routes
+ *   models.js  what people, animals and objects look like
+ *   data.js    numbers: skills, items, creatures, shop prices
+ *   ui.js      the panels around the 3D view
+ *   game.js    (this file) everything that happens when you click
+ */
+import * as THREE from '../vendor/three.module.min.js';
+import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, findPath, nearestFree,
+         tileFree, computeReach, blockTile, rayGround, setTreeAlive, minimapImage } from './world.js';
+import * as M from './models.js';
+import { ITEMS, SKILLS, COOKING, FISH, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, xpForLevel, levelForXp } from './data.js';
+import { UI } from './ui.js';
+
+const SAVE_KEY = 'ranch-quest-save-1';
+const START = { x: 375, z: 278 };
+const DONE = 100;                      // quest stage meaning "finished"
+const WALK_SPEED = 6.0;                // metres per second
+const rand = Math.random;
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+/* ====================================================================== */
+/* Saved state: everything that should survive closing the browser        */
+/* ====================================================================== */
+
+function freshState() {
+  const xp = {};
+  for (const s of SKILLS) xp[s] = 0;
+  xp.Health = xpForLevel(10);          // everyone starts with 10 health
+  return {
+    xp, hp: 10, inv: Array(24).fill(null),
+    gear: { weapon: null, head: null, body: null, hands: null, feet: null },
+    style: 'Attack', quests: {}, counts: {}, dogs: [0, 0, 0, 0, 0], places: [],
+    kit: false, x: START.x, z: START.z,
+  };
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) return Object.assign(freshState(), JSON.parse(raw));
+  } catch (e) { /* no saved game, or storage is blocked: start fresh */ }
+  return freshState();
+}
+
+function saveState() {
+  state.x = player.x; state.z = player.z;
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+}
+
+let state = loadState();
+
+/* ------------------------------------------------------------ skills */
+const level = (skill) => levelForXp(state.xp[skill]);
+const maxHp = () => level('Health');
+const combatLevel = () => Math.floor((level('Attack') + level('Strength') + level('Defence') + level('Health')) / 4);
+
+function addXp(skill, amount) {
+  const before = level(skill);
+  state.xp[skill] += amount;
+  floatText(player, `+${amount} ${skill}`, 'xp');
+  const after = level(skill);
+  if (after > before) {
+    UI.log(`Your ${skill} is now level ${after}!`, 'good');
+    UI.banner(`${skill} level ${after}`);
+    if (skill === 'Health') state.hp = Math.min(maxHp(), state.hp + (after - before));
+  }
+}
+
+/* --------------------------------------------------------- backpack */
+function countItem(id) {
+  let n = 0;
+  for (const s of state.inv) if (s && s.id === id) n += s.n;
+  return n;
+}
+function freeSlots() { return state.inv.filter(s => !s).length; }
+
+/* Put items in the backpack. Returns how many did not fit. */
+function addItem(id, n = 1) {
+  const it = ITEMS[id];
+  if (it.stack) {
+    let slot = state.inv.find(s => s && s.id === id);
+    if (slot) { slot.n += n; return 0; }
+    const i = state.inv.indexOf(null);
+    if (i < 0) return n;
+    state.inv[i] = { id, n };
+    return 0;
+  }
+  while (n > 0) {
+    const i = state.inv.indexOf(null);
+    if (i < 0) break;
+    state.inv[i] = { id, n: 1 };
+    n--;
+  }
+  return n;
+}
+
+/* Give the player something; anything that doesn't fit lands at their feet. */
+function give(id, n = 1) {
+  const left = addItem(id, n);
+  if (left > 0) { dropLoot(id, left, player.x, player.z); UI.log('Your backpack is full, so it falls on the ground.', 'bad'); }
+}
+
+function removeItem(id, n = 1) {
+  for (let i = 0; i < state.inv.length && n > 0; i++) {
+    const s = state.inv[i];
+    if (!s || s.id !== id) continue;
+    const take = Math.min(n, s.n);
+    s.n -= take; n -= take;
+    if (s.n <= 0) state.inv[i] = null;
+  }
+}
+
+/* The best tool of a kind in the backpack: its bonus, or -1 if none. */
+function toolBonus(kind) {
+  let best = -1;
+  for (const s of state.inv) {
+    const t = s && ITEMS[s.id].tool;
+    if (t && t[0] === kind) best = Math.max(best, t[1]);
+  }
+  return best;
+}
+
+function bonuses() {
+  const b = { attack: 0, strength: 0, defence: 0 };
+  for (const id of Object.values(state.gear)) {
+    if (!id) continue;
+    const e = ITEMS[id].equip;
+    b.attack += e[1]; b.strength += e[2]; b.defence += e[3];
+  }
+  return b;
+}
+
+function refresh() {
+  UI.status(state.hp, maxHp(), countItem('coins'));
+  UI.render();
+}
+
+/* ====================================================================== */
+/* The 3D view                                                            */
+/* ====================================================================== */
+
+const canvas = document.getElementById('view');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xb2d0e4);
+scene.fog = new THREE.Fog(0xb2d0e4, 150, 620);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 1200);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9478, 2.1));
+const sun = new THREE.DirectionalLight(0xfff4dc, 1.6);
+sun.position.set(-0.63, 1.0, 0.77);        // from the south-west, like the land's baked light
+scene.add(sun);
+
+const cam = { yaw: 2.7, pitch: 0.8, dist: 30 };
+function resize() {
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+
+function updateCamera() {
+  const cp = Math.cos(cam.pitch), tx = player.x, ty = player.y + 1.4, tz = player.z;
+  camera.position.set(tx + Math.sin(cam.yaw) * cp * cam.dist, ty + Math.sin(cam.pitch) * cam.dist,
+                      tz + Math.cos(cam.yaw) * cp * cam.dist);
+  const floor = Math.max(ground(camera.position.x, camera.position.z), waterLevel(camera.position.x, camera.position.z)) + 1.5;
+  if (camera.position.y < floor) camera.position.y = floor;
+  camera.lookAt(tx, ty, tz);
+}
+
+/* Words that float up from something (damage numbers, experience). */
+const floats = [];
+function floatText(target, text, cls) {
+  floats.push({ el: UI.label(cls, text), x: target.x, y: (target.y || 0) + (target.h || 1.9) + 0.3, z: target.z, age: 0, life: cls === 'xp' ? 1.6 : 1.0 });
+}
+
+const proj = new THREE.Vector3();
+function placeLabel(el, x, y, z) {
+  proj.set(x, y, z).project(camera);
+  if (proj.z > 1 || Math.abs(proj.x) > 1.1 || Math.abs(proj.y) > 1.1) { el.style.display = 'none'; return; }
+  el.style.display = '';
+  el.style.left = ((proj.x * 0.5 + 0.5) * innerWidth) + 'px';
+  el.style.top = ((-proj.y * 0.5 + 0.5) * innerHeight) + 'px';
+}
+
+/* ====================================================================== */
+/* Things in the world                                                    */
+/* ====================================================================== */
+
+const player = { x: state.x, z: state.z, y: 0, h: 1.9, yaw: 0, path: null, pi: 0, onArrive: null,
+                 chase: null, activity: null, fighting: null, attackT: 0, swingT: 0, model: null };
+const ents = [];          // everything clickable except trees
+const marker = M.makeMarker();
+let time = 0, waterMat = null, mapBase = null;
+
+function addEnt(e) {
+  e.y = e.onWater ? waterLevel(e.x, e.z) : standY(e.x, e.z);
+  if (e.model) { e.model.position.set(e.x, e.y, e.z); scene.add(e.model); }
+  ents.push(e);
+  return e;
+}
+function removeEnt(e) {
+  if (e.model) scene.remove(e.model);
+  if (e.bar) e.bar.remove();
+  if (e.mark) e.mark.remove();
+  const i = ents.indexOf(e);
+  if (i >= 0) ents.splice(i, 1);
+}
+const spot = (x, z) => nearestFree(x, z) || { x, z };
+const face = (e, x, z) => { if (e.model) e.model.rotation.y = Math.atan2(x - e.x, z - e.z); };
+
+/* A repeatable "random" number from 0 to 1, so the world is the same each visit. */
+function seeded(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+
+function dropLoot(id, n, x, z) {
+  const p = spot(x + (rand() - 0.5) * 1.6, z + (rand() - 0.5) * 1.6);
+  addEnt({ type: 'loot', item: id, n, name: ITEMS[id].name + (n > 1 ? ` (${n})` : ''), x: p.x, z: p.z,
+           r: 0.6, h: 0.5, reach: 2.2, model: M.makeLoot(), ttl: 150, examine: ITEMS[id].examine });
+}
+
+/* --------------------------------------------------------- populate */
+const NPCS = [
+  { id: 'granddad', name: 'Granddad', x: 372, z: 277, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
+    chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
+  { id: 'dusty', name: 'Dusty', x: 354, z: 260, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, brim: true },
+    chat: "Need tools? I buy fish, logs, hides, about anything.", examine: 'Runs the shop. Buys and sells.' },
+  { id: 'mark', name: 'Mark', x: 614, z: 321, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
+    chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
+  { id: 'ranger', name: 'Ranger Hale', x: 432, z: 60, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
+    chat: "National forest starts just past that ridge. Mind the coyotes.", examine: 'A forest ranger from the Ouachita.' },
+];
+const DOGS = [['Yellow dog', 0xd9b36a, 352, 263], ['Black dog', 0x2a2a2e, 296, 256], ['Brown dog', 0x7a5236, 153, 118],
+              ['Spotted dog', 0xd8d2c4, 640, 316], ['Old hound', 0xa06a3c, 436, 150]];
+const SPOTS = [  // centre x, z, search radius, how many, fish, label
+  [625, 330, 34, 3, ['bluegill', 'bass'], 'mark'], [470, 40, 46, 3, ['bluegill', 'bass'], '5acre'],
+  [355, 48, 28, 2, ['bluegill', 'perch'], 'noname'], [118, 128, 26, 2, ['perch', 'catfish'], 'landing'],
+  [385, 335, 34, 2, ['perch', 'catfish'], 'pool'],
+];
+const ROCKS = [[388, 302, 'stone'], [396, 298, 'stone'], [352, 306, 'stone'], [124, 140, 'stone'],
+               [636, 92, 'iron_ore'], [662, 84, 'iron_ore'], [628, 74, 'iron_ore'], [668, 58, 'iron_ore']];
+const SPAWNS = [ // kind, centre x, z, radius, how many
+  ['armadillo', 310, 235, 40, 4], ['armadillo', 420, 200, 50, 3],
+  ['copperhead', 135, 142, 30, 3], ['copperhead', 600, 290, 40, 2], ['copperhead', 395, 95, 40, 2], ['copperhead', 330, 330, 22, 1],
+  ['hog', 185, 110, 60, 6], ['hog', 275, 140, 40, 2],
+  ['coyote', 560, 170, 60, 4], ['coyote', 690, 150, 50, 3], ['coyote', 600, 95, 40, 2],
+  ['tusker', 640, 80, 5, 1],
+];
+const MOB_SIZE = { armadillo: [0.6, 0.6], copperhead: [0.7, 0.4], hog: [0.9, 1.2], coyote: [0.8, 1.1], tusker: [1.4, 1.8] };
+
+function populate() {
+  blockTile(386, 281);                     // the smoker is solid
+  computeReach(START.x, START.z);          // work out where it is possible to walk
+
+  // people
+  for (const n of NPCS) {
+    const p = spot(n.x, n.z);
+    addEnt({ type: 'npc', ...n, x: p.x, z: p.z, r: 0.6, h: 2.0, reach: 3.0, model: M.makePerson(n.look), mark: UI.label('quest') });
+  }
+  // dogs: lost ones wait where they are, found ones are back in the yard
+  DOGS.forEach(([name, coat, x, z], i) => {
+    const home = spot(362 + i * 2.2, 270);
+    const p = state.dogs[i] ? home : spot(x, z);
+    addEnt({ type: 'dog', idx: i, name, x: p.x, z: p.z, home, r: 0.6, h: 0.9, reach: 2.6, model: M.makeDog(coat), examine: 'A good dog.' });
+  });
+  // the smoker by the house and the fire ring in the orchard, for cooking
+  addEnt({ type: 'cook', name: 'Smoker', x: 386, z: 281, r: 1.0, h: 1.6, reach: 3.2, model: M.makeSmoker(), examine: "Granddad's barrel smoker. Always warm." });
+  for (const p of world.props) {
+    if (p.type === 'firering') {
+      addEnt({ type: 'cook', name: 'Fire ring', x: p.x, z: p.z, r: 1.3, h: 1.0, reach: 3.4, model: M.makeFire(), examine: 'A campfire in a ring of river stones.' });
+    } else if (p.caption) {
+      addEnt({ type: 'thing', prop: p.type, name: { bell: 'Dinner bell', birdhouse: 'Martin house', sign: 'Sign', canoe: 'Red canoe',
+               carwreck: 'Old car', gate: 'Red gate', swing: 'Swing set' }[p.type] || p.type,
+               x: p.x, z: p.z, r: 1.2, h: 1.8, reach: 4.0, examine: p.caption });
+    }
+  }
+
+  // fishing spots: deep water right beside somewhere you can stand
+  for (const [cx, cz, radius, count, fish, tag] of SPOTS) {
+    const found = [];
+    const t0x = Math.floor((cx - radius) / TILE), t0z = Math.floor((cz - radius) / TILE), span = Math.ceil(radius * 2 / TILE);
+    const order = [...Array(span * span).keys()].sort((a, b) => seeded(a + cx) - seeded(b + cx));
+    for (const k of order) {
+      if (found.length >= count) break;
+      const tx = t0x + k % span, tz = t0z + Math.floor(k / span), x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
+      if (Math.hypot(x - cx, z - cz) > radius || waterLevel(x, z) - ground(x, z) < 0.3) continue;
+      let shore = false;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        const i = (tz + dz) * nav.w + tx + dx;
+        if (nav.reach[i]) shore = true;
+      }
+      if (!shore || found.some(f => Math.hypot(f.x - x, f.z - z) < Math.max(10, radius * 0.4))) continue;
+      found.push({ x, z });
+      addEnt({ type: 'fish', name: 'Fishing spot', x, z, onWater: true, fish, tag, r: 1.5, h: 0.4, reach: 3.8,
+               model: M.makeFishingSpot(), examine: 'Something is rising here: ' + fish.join(' and ') + '.' });
+    }
+  }
+  // rocks to mine
+  ROCKS.forEach(([x, z, ore]) => {
+    const p = spot(x, z);
+    addEnt({ type: 'rock', ore, name: ore === 'stone' ? 'River rock' : 'Iron rock', x: p.x, z: p.z, r: 1.0, h: 1.0, reach: 2.8,
+             model: M.makeRock(ore === 'stone' ? 0x8e8a82 : 0x8a5a44), emptyUntil: 0,
+             examine: ore === 'stone' ? 'Smooth grey river stone.' : 'Reddish rock, heavy with iron.' });
+  });
+  // creatures
+  let n = 0;
+  for (const [kind, cx, cz, radius, count] of SPAWNS) {
+    for (let i = 0; i < count; i++) {
+      n++;
+      const a = seeded(n) * Math.PI * 2, r = Math.sqrt(seeded(n + 50)) * radius;
+      const p = spot(cx + Math.cos(a) * r, cz + Math.sin(a) * r);
+      const def = MOBS[kind];
+      addEnt({ type: 'mob', kind, def, name: def.name, x: p.x, z: p.z, sx: p.x, sz: p.z, hp: def.hp, r: MOB_SIZE[kind][0], h: MOB_SIZE[kind][1],
+               reach: kind === 'tusker' ? 2.8 : 2.2, model: M.makeMob(kind), target: null, attackT: 1, wanderT: rand() * 5,
+               goal: null, dead: false, respawnT: 0, moving: false, examine: def.examine });
+    }
+  }
+}
+
+/* ====================================================================== */
+/* Clicking on things                                                     */
+/* ====================================================================== */
+
+/* Distance along a ray to a standing cylinder-ish shape, or -1 for a miss. */
+function rayHit(o, d, x, y0, z, h, r) {
+  const wx = o.x - x, wy = o.y - y0, wz = o.z - z;
+  const b = d.y * h, dw = d.x * wx + d.y * wy + d.z * wz, den = h * h - b * b;
+  const s = clamp(den > 1e-6 ? (wy * h - dw * b) / den : 0, 0, 1);
+  const t = s * b - dw;
+  if (t < 0) return -1;
+  const px = wx + d.x * t, py = wy + d.y * t - s * h, pz = wz + d.z * t;
+  return px * px + py * py + pz * pz <= r * r ? t : -1;
+}
+
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pick(clientX, clientY) {
+  ndc.set(clientX / innerWidth * 2 - 1, -(clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const o = ray.ray.origin, d = ray.ray.direction;
+  const g = rayGround(o, d);
+  let best = null, bestT = g ? g.t + 0.5 : 1e9;
+  for (const e of ents) {
+    if (e.dead) continue;
+    const t = rayHit(o, d, e.x, e.y, e.z, e.h, e.r);
+    if (t >= 0 && t < bestT) { bestT = t; best = e; }
+  }
+  for (const tr of world.treeList) {
+    // quick reject: is the tree anywhere near the ray's path over the ground?
+    const t = tr.alive ? rayHit(o, d, tr.x, tr.y, tr.z, tr.h, tr.r) : rayHit(o, d, tr.x, tr.y, tr.z, 0.7, 0.6);
+    if (t >= 0 && t < bestT) { bestT = t; best = tr; }
+  }
+  return { target: best, ground: g };
+}
+
+/* Everything you can do with a thing. The first choice is what a plain click does. */
+function optionsFor(t) {
+  const name = `<b>${t.name || (t.isTree && (t.alive ? TREES[t.kind].name : 'Tree stump'))}</b>`;
+  const opts = [];
+  const examine = (text) => opts.push({ label: `Examine ${name}`, fn: () => UI.log(text) });
+
+  if (t.isTree) {
+    const def = TREES[t.kind];
+    if (!t.alive) { examine('It will grow back before long.'); return opts; }
+    opts.push({ label: `${def.verb} ${name}`, fn: () => approach(t, t.trunk > 0 ? 3.2 : 2.6, () => startActivity(def.skill === 'Woodcutting' ? 'chop' : 'forage', t)) });
+    examine(def.examine);
+  } else if (t.type === 'npc') {
+    opts.push({ label: `Talk to ${name}`, fn: () => approach(t, t.reach, () => talkTo(t)) });
+    if (t.id === 'dusty') opts.push({ label: `Trade with ${name}`, fn: () => approach(t, t.reach, () => UI.openShop(SHOP)) });
+    examine(t.examine);
+  } else if (t.type === 'mob') {
+    opts.push({ label: `Attack ${name} <span class="small">(level ${t.def.level})</span>`, fn: () => attack(t) });
+    examine(t.examine);
+  } else if (t.type === 'dog') {
+    if (state.quests.dogs === 1 && !state.dogs[t.idx]) opts.push({ label: `Send ${name} home`, fn: () => approach(t, t.reach, () => sendDogHome(t)) });
+    opts.push({ label: `Pet ${name}`, fn: () => approach(t, t.reach, () => UI.log(`You scratch the ${t.name.toLowerCase()} behind the ears. Its tail thumps.`)) });
+    examine(t.examine);
+  } else if (t.type === 'fish') {
+    opts.push({ label: `Fish at ${name}`, fn: () => approach(t, t.reach, () => startActivity('fish', t)) });
+    examine(t.examine);
+  } else if (t.type === 'rock') {
+    opts.push({ label: `Mine ${name}`, fn: () => approach(t, t.reach, () => startActivity('mine', t)) });
+    examine(t.examine);
+  } else if (t.type === 'cook') {
+    opts.push({ label: `Cook on ${name}`, fn: () => approach(t, t.reach, () => startActivity('cook', t)) });
+    examine(t.examine);
+  } else if (t.type === 'loot') {
+    opts.push({ label: `Take ${name}`, fn: () => approach(t, t.reach, () => takeLoot(t)) });
+    examine(t.examine);
+  } else if (t.type === 'thing') {
+    if (t.prop === 'bell') opts.push({ label: `Ring ${name}`, fn: () => approach(t, t.reach, () => UI.log('CLANG! CLANG! The dinner bell rings out across the ranch.', 'say')) });
+    opts.push({ label: `Look at ${name}`, fn: () => approach(t, t.reach, () => lookAt(t)) });
+  }
+  return opts;
+}
+
+function lookAt(t) {
+  UI.log(t.examine);
+  if (t.prop === 'carwreck' && state.quests.car === 1) {
+    setStage('car', 2);
+    UI.log('So there really is a car up here. Ranger Hale will want to hear about this.', 'quest');
+  }
+}
+
+/* ---------------------------------------------------- mouse and keys */
+const mouse = { x: 0, y: 0, over: false, rightDown: false, dragged: false, lastX: 0, lastY: 0 };
+const keys = {};
+
+function onClick(x, y) {
+  const p = pick(x, y);
+  if (p.target) { optionsFor(p.target)[0].fn(); return; }
+  if (p.ground) walkTo(p.ground.x, p.ground.z);
+}
+
+function onMenu(x, y) {
+  const p = pick(x, y), opts = p.target ? optionsFor(p.target) : [];
+  if (p.ground) opts.push({ label: 'Walk here', fn: () => walkTo(p.ground.x, p.ground.z) });
+  UI.menu(x, y, 'Choose', opts);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button === 0 && !e.ctrlKey) onClick(e.clientX, e.clientY);
+  else if (e.button === 2 || (e.button === 0 && e.ctrlKey)) {
+    mouse.rightDown = true; mouse.dragged = false; mouse.lastX = e.clientX; mouse.lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  }
+});
+canvas.addEventListener('pointermove', (e) => {
+  mouse.x = e.clientX; mouse.y = e.clientY; mouse.over = true;
+  if (mouse.rightDown) {
+    const dx = e.clientX - mouse.lastX, dy = e.clientY - mouse.lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) mouse.dragged = true;
+    if (mouse.dragged) {
+      cam.yaw -= dx * 0.008; cam.pitch = clamp(cam.pitch + dy * 0.006, 0.25, 1.4);
+      mouse.lastX = e.clientX; mouse.lastY = e.clientY;
+    }
+  }
+});
+canvas.addEventListener('pointerup', (e) => {
+  if (!mouse.rightDown) return;
+  mouse.rightDown = false;
+  if (!mouse.dragged) onMenu(e.clientX, e.clientY);     // a right-click without dragging opens the menu
+});
+canvas.addEventListener('pointerleave', () => { mouse.over = false; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0022), 7, 90);
+  cam.yaw -= e.deltaX * 0.003;
+}, { passive: false });
+addEventListener('keydown', (e) => { keys[e.key.toLowerCase()] = true; if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+document.getElementById('minimap').addEventListener('click', (e) => {
+  const r = e.target.getBoundingClientRect();
+  walkTo((e.clientX - r.left) / r.width * world.sizeX, (e.clientY - r.top) / r.height * world.sizeZ);
+});
+
+/* ====================================================================== */
+/* Walking                                                                */
+/* ====================================================================== */
+
+function stopAll() {
+  player.path = null; player.onArrive = null; player.chase = null; player.activity = null; player.fighting = null;
+  UI.closeDialog(); UI.closeShop();
+}
+
+function showMarker(x, z, y) {
+  marker.position.set(x, (y === undefined ? standY(x, z) : y) + 0.12, z);
+  marker.visible = true;
+}
+
+function walkTo(x, z) {
+  stopAll();
+  const path = findPath(player.x, player.z, x, z, 0);
+  if (!path) { UI.log("You can't get there."); return; }
+  player.path = path; player.pi = 1;
+  const end = path[path.length - 1];
+  showMarker(end.x, end.z);
+}
+
+/* Walk up to something (within `reach` metres), then do `fn`. */
+function approach(t, reach, fn) {
+  stopAll();
+  showMarker(t.x, t.z, t.y);
+  if (t.type === 'mob' || t.type === 'dog') { player.chase = { t, reach, fn, repath: 0 }; return; }
+  if (dist(player, t) <= reach) { face(player, t.x, t.z); fn(); return; }
+  const path = findPath(player.x, player.z, t.x, t.z, reach);
+  if (!path) { UI.log("You can't reach that."); return; }
+  player.path = path; player.pi = 1;
+  player.onArrive = () => { face(player, t.x, t.z); fn(); };
+}
+
+/* Move something along its path. Returns true while still walking. */
+function followPath(e, speed, dt) {
+  if (!e.path) return false;
+  let step = speed * dt;
+  while (step > 0 && e.path) {
+    const p = e.path[e.pi];
+    if (!p) { e.path = null; break; }
+    const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz);
+    if (d <= step) { e.x = p.x; e.z = p.z; step -= d; e.pi++; if (e.pi >= e.path.length) e.path = null; }
+    else { e.x += dx / d * step; e.z += dz / d * step; face(e, p.x, p.z); step = 0; }
+  }
+  e.y = standY(e.x, e.z);
+  return true;
+}
+
+function updatePlayer(dt) {
+  // following something that moves: keep re-planning the route
+  const c = player.chase;
+  if (c) {
+    if (c.t.dead || !ents.includes(c.t)) player.chase = null;
+    else if (dist(player, c.t) <= c.reach) { player.chase = null; player.path = null; face(player, c.t.x, c.t.z); c.fn(); }
+    else if ((c.repath -= dt) <= 0) {
+      c.repath = 0.4;
+      const path = findPath(player.x, player.z, c.t.x, c.t.z, c.reach * 0.8);
+      if (path) { player.path = path; player.pi = 1; } else { player.chase = null; UI.log("You can't reach that."); }
+    }
+  }
+  const walking = followPath(player, WALK_SPEED, dt);
+  if (!walking && player.onArrive) { const fn = player.onArrive; player.onArrive = null; fn(); }
+  if (!walking && !player.chase) marker.visible = marker.visible && (player.activity || player.fighting) ? true : false;
+
+  const aim = player.fighting || (player.chase && player.chase.t);       // keep the ring under a moving target
+  if (aim) showMarker(aim.x, aim.z, aim.y);
+  if (player.activity) updateActivity(dt);
+  if (player.fighting) updateFight(dt);
+  player.swingT -= dt;
+
+  const mode = walking ? 'walk' : player.activity ? player.activity.anim : player.swingT > 0 ? 'swing' : 'idle';
+  M.animatePerson(player.model, time, mode);
+  player.model.position.set(player.x, player.y, player.z);
+}
+
+/* ====================================================================== */
+/* Gathering and cooking                                                  */
+/* ====================================================================== */
+
+/* An "activity" is something you keep doing every couple of seconds until
+ * you walk away: chopping, fishing, mining, foraging, cooking. */
+function startActivity(type, target) {
+  const a = { type, target, timer: 1.4, anim: type === 'fish' ? 'fish' : type === 'cook' || type === 'forage' ? 'idle' : 'swing' };
+
+  if (type === 'chop') {
+    const def = TREES[target.kind];
+    if (!target.alive) return;
+    if (toolBonus('axe') < 0) return UI.log('You need an axe to chop down a tree.', 'bad');
+    if (level('Woodcutting') < def.level) return UI.log(`You need Woodcutting level ${def.level} to chop a ${def.name.toLowerCase()}.`, 'bad');
+    UI.log(`You swing your axe at the ${def.name.toLowerCase()}.`);
+  } else if (type === 'forage') {
+    const def = TREES[target.kind];
+    if (level('Foraging') < def.level) return UI.log(`You need Foraging level ${def.level} for that.`, 'bad');
+    if (target.emptyUntil > time) return UI.log('It has been picked clean. Give it a while.');
+    UI.log(target.kind === 3 ? 'You look for pecans under the tree.' : 'You reach carefully into the thorns.');
+  } else if (type === 'fish') {
+    if (toolBonus('rod') < 0) return UI.log('You need a fishing pole.', 'bad');
+    UI.log('You cast your line.');
+  } else if (type === 'mine') {
+    if (toolBonus('pick') < 0) return UI.log('You need a pickaxe. Dusty sells them at the shop.', 'bad');
+    if (target.ore === 'iron_ore' && level('Mining') < 10) return UI.log('You need Mining level 10 for iron.', 'bad');
+    if (target.emptyUntil > time) return UI.log('There is nothing left to break off just now.');
+    UI.log('You swing your pickaxe at the rock.');
+  } else if (type === 'cook') {
+    if (!state.inv.some(s => s && ITEMS[s.id].raw)) return UI.log('You have nothing to cook.');
+    a.timer = 0.9;
+  }
+  player.activity = a;
+}
+
+function updateActivity(dt) {
+  const a = player.activity, t = a.target;
+  face(player, t.x, t.z);
+  if ((a.timer -= dt) > 0) return;
+  a.timer = 1.5;
+  const stop = (msg, cls) => { player.activity = null; if (msg) UI.log(msg, cls); refresh(); };
+  const roll = (skill, need, bonus) => rand() < clamp(0.34 + (level(skill) - need) * 0.014 + bonus, 0.2, 0.92);
+  const full = (id) => freeSlots() === 0 && !(ITEMS[id].stack && countItem(id) > 0);
+
+  if (a.type === 'chop') {
+    const def = TREES[t.kind];
+    if (!t.alive) return stop();
+    if (full(def.item)) return stop('Your backpack is full.', 'bad');
+    if (!roll('Woodcutting', def.level, toolBonus('axe'))) return;
+    addItem(def.item); addXp('Woodcutting', def.xp);
+    UI.log(`You get an ${ITEMS[def.item].name.toLowerCase()}.`.replace('an p', 'a p').replace('an c', 'a c'));
+    if (rand() < 0.3) { setTreeAlive(t, false); t.respawn = time + 40 + rand() * 30; stop('The tree comes down.'); }
+  } else if (a.type === 'forage') {
+    const def = TREES[t.kind];
+    if (full(def.item)) return stop('Your backpack is full.', 'bad');
+    if (!roll('Foraging', def.level, 0.1)) return;
+    const n = 1 + Math.floor(rand() * 3);
+    addItem(def.item, n); addXp('Foraging', def.xp);
+    UI.log(`You gather ${n} ${ITEMS[def.item].name.toLowerCase()}.`);
+    if (rand() < 0.22) { t.emptyUntil = time + 45; stop('That one is picked clean for now.'); }
+  } else if (a.type === 'fish') {
+    const can = t.fish.filter(f => FISH[f].level <= level('Fishing'));
+    const f = FISH[can[Math.floor(rand() * can.length)]];
+    if (full(f.item)) return stop('Your backpack is full.', 'bad');
+    if (!roll('Fishing', f.level, toolBonus('rod'))) return;
+    addItem(f.item); addXp('Fishing', f.xp);
+    UI.log(`You catch a ${ITEMS[f.item].name.toLowerCase().replace('raw ', '')}.`);
+    if (t.tag === 'mark' && state.quests.mark === 1) bump('markFish', 10, "That makes ten. Mark will want to hear about it.");
+  } else if (a.type === 'mine') {
+    if (full(t.ore)) return stop('Your backpack is full.', 'bad');
+    if (!roll('Mining', t.ore === 'stone' ? 1 : 10, toolBonus('pick'))) return;
+    addItem(t.ore); addXp('Mining', t.ore === 'stone' ? 18 : 45);
+    t.emptyUntil = time + 20; t.model.scale.setScalar(0.55);
+    stop(`You break off some ${ITEMS[t.ore].name.toLowerCase()}.`);
+  } else if (a.type === 'cook') {
+    a.timer = 1.1;
+    const slot = state.inv.find(s => s && ITEMS[s.id].raw);
+    if (!slot) return stop('That is everything cooked.');
+    const kind = ITEMS[slot.id].raw, [need, xp] = COOKING[kind];
+    if (level('Cooking') < need) return stop(`You need Cooking level ${need} to cook ${kind}.`, 'bad');
+    removeItem(slot.id);
+    if (rand() < clamp(0.3 - (level('Cooking') - need) * 0.03, 0.02, 0.5)) { addItem('burnt_fish'); UI.log(`You burn the ${kind}.`, 'bad'); }
+    else { addItem(kind); addXp('Cooking', xp); UI.log(`You cook the ${kind}. It smells wonderful.`); }
+  }
+  refresh();
+}
+
+function takeLoot(l) {
+  if (!ents.includes(l)) return;
+  const left = addItem(l.item, l.n);
+  if (left === l.n) return UI.log('Your backpack is full.', 'bad');
+  if (left > 0) { l.n = left; } else removeEnt(l);
+  UI.log(`You pick up the ${ITEMS[l.item].name.toLowerCase()}.`);
+  refresh();
+}
+
+/* ====================================================================== */
+/* Fighting                                                               */
+/* ====================================================================== */
+
+function attack(mob) {
+  approach(mob, mob.reach, () => { player.fighting = mob; mob.target = player; player.attackT = Math.min(player.attackT, 0.5); });
+}
+
+/* Does a blow land? Both sides roll; higher attack and lower defence help. */
+const lands = (attackLevel, defenceLevel) => rand() * (attackLevel + 8) > rand() * (defenceLevel + 8);
+
+function updateFight(dt) {
+  const m = player.fighting;
+  if (m.dead) { player.fighting = null; return; }
+  if (dist(player, m) > m.reach + 0.6) { const keep = m; attack(keep); return; }
+  face(player, m.x, m.z);
+  if ((player.attackT -= dt) > 0) return;
+  player.attackT = 2.0; player.swingT = 0.6;
+  const b = bonuses();
+  if (lands(level('Attack') + b.attack, m.def.defence)) {
+    const dmg = Math.min(m.hp, 1 + Math.floor(rand() * (1 + (level('Strength') + b.strength) / 5)));
+    m.hp -= dmg;
+    floatText(m, dmg, 'hit');
+    addXp(state.style, dmg * 4); addXp('Health', Math.ceil(dmg * 1.3));
+    if (m.hp <= 0) killMob(m);
+  } else floatText(m, '0', 'miss');
+  refresh();
+}
+
+function killMob(m) {
+  m.dead = true; m.respawnT = m.kind === 'tusker' ? 90 : 30; m.target = null; m.model.visible = false;
+  if (m.bar) m.bar.style.display = 'none';
+  UI.log(`You have beaten the ${m.name.toLowerCase()}.`.replace('the old tusker', 'Old Tusker'), 'good');
+  for (const [id, chance, lo, hi] of m.def.loot) {
+    if (rand() < chance) dropLoot(id, lo ? lo + Math.floor(rand() * (hi - lo + 1)) : 1, m.x, m.z);
+  }
+  if (m.kind === 'hog' && state.quests.hogs === 1) bump('hogs', 4, 'That is four hogs. Go and tell Dusty.');
+  if (m.kind === 'tusker' && state.quests.car === 3) { setStage('car', 4); UI.log('Old Tusker is finished. Ranger Hale should know.', 'quest'); }
+  player.fighting = null;
+}
+
+function stepToward(m, x, z, speed, dt) {
+  const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
+  if (d < 0.05) return false;
+  const s = Math.min(d, speed * dt), nx = m.x + dx / d * s, nz = m.z + dz / d * s;
+  if (tileFree(nx, nz)) { m.x = nx; m.z = nz; }
+  else if (tileFree(nx, m.z)) m.x = nx;
+  else if (tileFree(m.x, nz)) m.z = nz;
+  else return false;
+  face(m, x, z);
+  return true;
+}
+
+function updateMob(m, dt) {
+  if (m.dead) {
+    if ((m.respawnT -= dt) <= 0) { m.dead = false; m.hp = m.def.hp; m.x = m.sx; m.z = m.sz; m.model.visible = true; }
+    return;
+  }
+  const d = dist(m, player);
+  if (d > 150) return;                                  // too far away to matter
+  m.moving = false;
+  if (!m.target && m.def.aggro && d < m.def.aggro && combatLevel() <= m.def.level * 2) m.target = player;
+  if (m.target) {
+    if (Math.hypot(m.x - m.sx, m.z - m.sz) > 45 || d > 40) { m.target = null; m.hp = m.def.hp; }     // gave up
+    else if (d > m.reach - 0.4) m.moving = stepToward(m, player.x, player.z, m.def.speed, dt);
+    else {
+      face(m, player.x, player.z);
+      if ((m.attackT -= dt) <= 0) {
+        m.attackT = 2.4;
+        if (lands(m.def.attack, level('Defence') + bonuses().defence)) hurtPlayer(1 + Math.floor(rand() * m.def.maxHit), m);
+        else floatText(player, '0', 'miss');
+        if (!player.fighting && !player.path && !player.activity) attack(m);      // fight back
+      }
+    }
+  } else {
+    // amble about near home
+    if ((m.wanderT -= dt) <= 0) {
+      m.wanderT = 3 + rand() * 6;
+      const a = rand() * 6.283, r = rand() * 9;
+      m.goal = { x: m.sx + Math.cos(a) * r, z: m.sz + Math.sin(a) * r };
+    }
+    if (m.goal) { m.moving = stepToward(m, m.goal.x, m.goal.z, m.def.speed * 0.4, dt); if (!m.moving) m.goal = null; }
+  }
+  m.y = standY(m.x, m.z);
+  m.model.position.set(m.x, m.y, m.z);
+  M.animateAnimal(m.model, time + m.sx, m.moving);
+
+  // health bar while hurt or fighting
+  if (m.hp < m.def.hp || m.target) {
+    if (!m.bar) m.bar = UI.label('bar', '<div></div>');
+    m.bar.firstChild.style.width = (100 * m.hp / m.def.hp) + '%';
+    placeLabel(m.bar, m.x, m.y + m.h + 0.5, m.z);
+  } else if (m.bar) m.bar.style.display = 'none';
+}
+
+function hurtPlayer(dmg, by) {
+  state.hp -= dmg;
+  floatText(player, dmg, 'hit');
+  if (state.hp <= 0) {
+    stopAll();
+    for (const e of ents) if (e.type === 'mob') e.target = null;
+    state.hp = maxHp();
+    player.x = START.x; player.z = START.z; player.y = standY(player.x, player.z);
+    UI.log(`The ${by.name.toLowerCase()} got the better of you. You wake up back at the house, sore but in one piece.`, 'bad');
+    UI.banner('Ouch', 'You wake up back at the house.');
+  }
+  refresh();
+}
+
+/* ====================================================================== */
+/* The backpack, gear and the shop                                        */
+/* ====================================================================== */
+
+function eat(i) {
+  const s = state.inv[i], it = ITEMS[s.id];
+  if (state.hp >= maxHp()) return UI.log("You're not hurt, so you save it for later.");
+  state.hp = Math.min(maxHp(), state.hp + it.heal);
+  removeFromSlot(i, 1);
+  UI.log(`You eat the ${it.name.toLowerCase()}. It does you good.`, 'good');
+}
+function removeFromSlot(i, n) { const s = state.inv[i]; s.n -= n; if (s.n <= 0) state.inv[i] = null; }
+
+function equip(i) {
+  const id = state.inv[i].id, slot = ITEMS[id].equip[0], old = state.gear[slot];
+  state.inv[i] = old ? { id: old, n: 1 } : null;
+  state.gear[slot] = id;
+  UI.log(`You put on the ${ITEMS[id].name.toLowerCase()}.`.replace('put on the pocket', 'ready your pocket').replace('put on the machete', 'ready the machete').replace('put on the bush', 'ready the bush'));
+}
+function unequip(slot) {
+  if (freeSlots() === 0) return UI.log('Your backpack is full.', 'bad');
+  addItem(state.gear[slot]); state.gear[slot] = null; refresh();
+}
+
+const sellPrice = (id) => Math.floor(ITEMS[id].value * 0.6);
+function sell(i, all) {
+  const s = state.inv[i], id = s.id;
+  if (id === 'coins') return;
+  const price = sellPrice(id), n = all ? countItem(id) : 1;
+  if (price <= 0) return UI.log("Dusty shakes his head. \"Can't use that.\"", 'say');
+  if (all) removeItem(id, n); else removeFromSlot(i, 1);
+  addItem('coins', price * n);
+  UI.log(`You sell ${n > 1 ? n + ' × ' : 'the '}${ITEMS[id].name.toLowerCase()} for ${price * n} coins.`);
+}
+
+function buy(id, price) {
+  if (countItem('coins') < price) return UI.log(`You need ${price} coins for that.`, 'bad');
+  if (freeSlots() === 0) return UI.log('Your backpack is full.', 'bad');
+  removeItem('coins', price); addItem(id);
+  UI.log(`You buy the ${ITEMS[id].name.toLowerCase()}.`, 'good');
+  refresh();
+}
+
+function invClick(i) {
+  const s = state.inv[i]; if (!s) return;
+  const it = ITEMS[s.id];
+  if (UI.shopOpen()) sell(i, false);
+  else if (it.heal) eat(i);
+  else if (it.equip) equip(i);
+  else UI.log(it.examine);
+  refresh();
+}
+
+function invMenu(i, x, y) {
+  const s = state.inv[i]; if (!s) return;
+  const it = ITEMS[s.id], name = `<b>${it.name}</b>`, opts = [], act = (fn) => () => { fn(); refresh(); };
+  if (UI.shopOpen() && s.id !== 'coins') {
+    opts.push({ label: `Sell ${name} <span class="small">(${sellPrice(s.id)} coins)</span>`, fn: act(() => sell(i, false)) });
+    if (countItem(s.id) > 1) opts.push({ label: `Sell all ${name}`, fn: act(() => sell(i, true)) });
+  }
+  if (it.heal) opts.push({ label: `Eat ${name}`, fn: act(() => eat(i)) });
+  if (it.equip) opts.push({ label: `Wear ${name}`, fn: act(() => equip(i)) });
+  opts.push({ label: `Drop ${name}`, fn: act(() => { dropLoot(s.id, s.n, player.x, player.z); state.inv[i] = null; }) });
+  opts.push({ label: `Examine ${name}`, fn: () => UI.log(it.examine) });
+  UI.menu(x, y, it.name, opts);
+}
+
+/* ====================================================================== */
+/* People and quests                                                      */
+/* ====================================================================== */
+
+const stage = (id) => state.quests[id] || 0;
+function setStage(id, s) {
+  state.quests[id] = s;
+  if (s === 1) { UI.banner('New quest', QUEST_NAMES[id]); UI.log(`New quest: ${QUEST_NAMES[id]}`, 'quest'); }
+  if (s === DONE) { UI.banner('Quest complete!', QUEST_NAMES[id]); UI.log(`Quest complete: ${QUEST_NAMES[id]}`, 'quest'); }
+  refresh();
+}
+
+/* Count something for a quest, and say so when the target is reached. */
+function bump(key, target, doneText) {
+  const n = state.counts[key] = (state.counts[key] || 0) + 1;
+  if (n === target) UI.log(doneText, 'quest');
+  else if (n < target) UI.log(`${n} of ${target}.`, 'quest');
+}
+const count = (key) => state.counts[key] || 0;
+const cookedFish = () => countItem('bluegill') + countItem('perch') + countItem('bass') + countItem('catfish');
+const logCount = () => countItem('oak_log') + countItem('cedar_log') + countItem('pine_log');
+function takeAny(ids, n) {
+  for (const id of ids) { const k = Math.min(n, countItem(id)); removeItem(id, k); n -= k; }
+}
+
+/* Each quest: who gives it, what they say, when it is finished, the reward.
+ * `after` = another quest that must be finished first.                    */
+const QUESTS = {
+  supper: {
+    npc: 'granddad',
+    offer: "I've got the smoker going but nothing to put on it. Catch three fish, cook them on the smoker by the deck, and bring them to me. Any of the ponds will do, and there's a spot on the river just below the house.",
+    accept: "I'll catch supper.",
+    remind: "Three cooked fish, that's all I ask. Click a fishing spot, then cook what you catch on the smoker.",
+    ready: () => cookedFish() >= 3,
+    finish() { takeAny(['bluegill', 'perch', 'bass', 'catfish'], 3); give('coins', 60); addXp('Cooking', 150); },
+    done: "Now that's supper! Here's a little something, and you've learned your way around a smoker too.",
+    journal: (s) => s === DONE ? 'You cooked supper for Granddad.' : s ? `Bring Granddad 3 cooked fish. You have ${Math.min(3, cookedFish())}.` : 'Talk to Granddad by the house.',
+  },
+  wood: {
+    npc: 'granddad', after: 'supper',
+    offer: "Cold weather's coming and the woodpile is low. Bring me eight logs. Oaks are easiest; they're thick in the woods north and east of here.",
+    accept: "I'll cut some firewood.",
+    remind: "Eight logs. Any kind will burn.",
+    ready: () => logCount() >= 8,
+    finish() { takeAny(['oak_log', 'cedar_log', 'pine_log'], 8); give('good_axe'); addXp('Woodcutting', 200); },
+    done: "That'll keep us warm. That old hatchet is worn out. Take my good axe, you've earned it.",
+    journal: (s) => s === DONE ? 'You filled the woodpile. Granddad gave you his good axe.' : s ? `Bring Granddad 8 logs. You have ${Math.min(8, logCount())}.` : 'Granddad has more chores once supper is done.',
+  },
+  dogs: {
+    npc: 'granddad', after: 'supper',
+    offer: "The dogs have wandered off again, all five of them. One's by the barns, one down at the pecan orchard, one out at Mark's pond, and who knows about the rest. Find them and send them home.",
+    accept: "I'll round them up.",
+    remind: () => `Still missing ${5 - state.dogs.reduce((a, b) => a + b, 0)}. Click a dog and send it home.`,
+    ready: () => state.dogs.every(d => d),
+    finish() { give('coins', 100); give('gloves'); },
+    done: "All five, home and fed. Good work. These gloves will save your hands.",
+    journal: (s) => s === DONE ? 'All five dogs are home.' : s ? `Find the dogs and send them home: ${state.dogs.reduce((a, b) => a + b, 0)} of 5.` : 'Granddad has more chores once supper is done.',
+  },
+  mark: {
+    npc: 'mark',
+    offer: "You know why they call this Mark's pond? I once caught a hundred fish here in a single day. A hundred! Tell you what: catch ten out of this pond and I'll know you're serious.",
+    accept: "Ten fish. Watch me.",
+    remind: () => `${count('markFish')} down. Ten out of this pond, mind, not some other one.`,
+    ready: () => count('markFish') >= 10,
+    finish() { give('spinning_rod'); addXp('Fishing', 300); },
+    done: "Ten already? Well, I'll be. Here, take my spinning rod. You'll get to a hundred faster than I did.",
+    journal: (s) => s === DONE ? "You proved yourself at Mark's pond." : s ? `Catch 10 fish in Mark's pond: ${Math.min(10, count('markFish'))} of 10.` : "Talk to Mark at his pond, out east.",
+  },
+  hogs: {
+    npc: 'dusty',
+    offer: "Wild hogs are tearing up the pecan orchard, out west past the pasture. If you'd run off four of them I'd make it worth your while. Wear something tough, they bite.",
+    accept: "I'll deal with the hogs.",
+    remind: () => `${count('hogs')} of four so far. They're thick around the pecan trees.`,
+    ready: () => count('hogs') >= 4,
+    finish() { give('machete'); give('coins', 80); },
+    done: "The orchard thanks you. Take this machete, and here's eighty for your trouble.",
+    journal: (s) => s === DONE ? 'You cleared the hogs out of the orchard.' : s ? `Beat 4 wild hogs in the pecan orchard: ${Math.min(4, count('hogs'))} of 4.` : 'Dusty at the shop has a job for someone brave.',
+  },
+  car: {
+    npc: 'ranger',
+    offer: "Folks say there's an old car rusting away up on the overlook, east of here where the hill drops to the river. No road ever went up there. Would you go and see if it's true?",
+    accept: "I'll go look.",
+    remind: () => stage('car') === 1 ? "The overlook is the steep wooded hill to the east. Look for the car near the top." : "Old Tusker dens up near that car. Be ready before you go: good food and a real blade.",
+    talk(s) {
+      if (s === 2) {
+        setStage('car', 3);
+        return "So it's real! Nobody knows how it got there. But listen, I found tracks while you were gone. Old Tusker, the biggest boar in the county, has moved in up there. Somebody has to deal with him. Eat well first.";
+      }
+    },
+    ready: () => stage('car') === 4,
+    finish() { give('ranger_hat'); give('coins', 300); addXp(state.style, 400); },
+    done: "You beat Old Tusker? I'd not have believed it. The forest is safer for it. Wear this hat, you've earned it.",
+    journal: (s) => s === DONE ? 'You found the old car and beat Old Tusker.' : s === 1 ? 'Find the old car on the overlook, on the hill to the east.'
+      : s === 2 ? 'Tell Ranger Hale about the car.' : s === 3 ? 'Beat Old Tusker, near the old car.' : s === 4 ? 'Tell Ranger Hale that Old Tusker is beaten.'
+      : 'Ranger Hale, by the red gate up north, is curious about something.',
+  },
+};
+const text = (t) => (typeof t === 'function' ? t() : t);
+const questsOf = (npcId) => Object.entries(QUESTS).filter(([, q]) => q.npc === npcId);
+const available = ([id, q]) => stage(id) === 0 && (!q.after || stage(q.after) === DONE);
+const active = ([id]) => stage(id) > 0 && stage(id) < DONE;
+
+function talkTo(npc) {
+  face(npc, player.x, player.z);
+  // Granddad hands over a starting kit the first time.
+  if (npc.id === 'granddad' && !state.kit) {
+    state.kit = true;
+    give('hatchet'); give('cane_pole'); state.gear.weapon = 'knife';
+    refresh();
+    return UI.dialog(npc.name, "There you are! Glad you came out to the ranch. Here: my old hatchet and a cane pole, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.",
+      [{ label: 'Thanks, Granddad. What needs doing?', fn: () => talkTo(npc) }, { label: "I'll have a look around." }]);
+  }
+  const mine = questsOf(npc.id);
+  for (const [id, q] of mine) {                          // anything to hand in?
+    if (!active([id])) continue;
+    if (q.ready()) { q.finish(); setStage(id, DONE); return UI.dialog(npc.name, q.done, [{ label: 'Thank you.' }]); }
+    const said = q.talk && q.talk(stage(id));
+    if (said) return UI.dialog(npc.name, said, [{ label: "I'll be careful." }]);
+  }
+  const doing = mine.find(active), next = mine.find(available), opts = [];
+  let words = npc.chat;
+  if (doing) words = text(doing[1].remind);
+  if (next && !doing) {
+    words = next[1].offer;
+    opts.push({ label: next[1].accept, fn: () => setStage(next[0], 1) });
+  } else if (next) {
+    opts.push({ label: 'Anything else need doing?', fn: () => UI.dialog(npc.name, next[1].offer, [{ label: next[1].accept, fn: () => setStage(next[0], 1) }, { label: 'Not right now.' }]) });
+  }
+  if (npc.id === 'dusty') opts.push({ label: "Let's see what you've got.", fn: () => UI.openShop(SHOP) });
+  opts.push({ label: 'Goodbye.' });
+  UI.dialog(npc.name, words, opts);
+}
+
+/* The ! or ? over someone's head. */
+function npcMark(npc) {
+  const mine = questsOf(npc.id);
+  if (npc.id === 'granddad' && !state.kit) return '!';
+  if (mine.some(([id, q]) => active([id]) && (q.ready() || (q.talk && stage(id) === 2)))) return '?';
+  if (mine.some(available) && !mine.some(active)) return '!';
+  return '';
+}
+
+function questList() {
+  return Object.entries(QUESTS).map(([id, q]) => {
+    const s = stage(id);
+    return { name: QUEST_NAMES[id], status: s === DONE ? 'done' : s ? 'active' : '', text: q.journal(s) };
+  });
+}
+
+function sendDogHome(dog) {
+  state.dogs[dog.idx] = 1;
+  dog.path = findPath(dog.x, dog.z, dog.home.x, dog.home.z, 0); dog.pi = 1;
+  const n = state.dogs.reduce((a, b) => a + b, 0);
+  UI.log(`"Go on home!" The ${dog.name.toLowerCase()} trots off toward the house. ${n} of 5.`, 'quest');
+  if (n === 5) UI.log('That is all five. Granddad will be pleased.', 'quest');
+  refresh();
+}
+
+/* ====================================================================== */
+/* The main loop                                                          */
+/* ====================================================================== */
+
+let hoverTick = 0, slowTick = 0, regenT = 0, saveT = 0, last = 0;
+
+function slowUpdate() {
+  // trees grow back, rocks refill, dropped things fade away
+  for (const t of world.treeList) if (!t.alive && time > t.respawn) setTreeAlive(t, true);
+  for (const e of [...ents]) {
+    if (e.type === 'rock' && e.emptyUntil && time > e.emptyUntil) { e.emptyUntil = 0; e.model.scale.setScalar(1); }
+    if (e.type === 'loot' && (e.ttl -= 0.5) <= 0) removeEnt(e);
+    if (e.type === 'npc') e.mark.textContent = npcMark(e);
+  }
+  // arriving somewhere new
+  PLACES.forEach(([name, x, z, r], i) => {
+    if (!state.places.includes(i) && Math.hypot(player.x - x, player.z - z) < r) {
+      state.places.push(i);
+      UI.banner(name, `Places found: ${state.places.length} of ${PLACES.length}`);
+    }
+  });
+  // the corner map
+  const dots = [];
+  for (const e of ents) {
+    if (e.type === 'npc') dots.push({ x: e.x, z: e.z, colour: '#ffe14a' });
+    else if (e.type === 'mob' && !e.dead && dist(e, player) < 120) dots.push({ x: e.x, z: e.z, colour: '#e2574c' });
+    else if (e.type === 'dog') dots.push({ x: e.x, z: e.z, colour: '#ffffff' });
+  }
+  UI.minimap(mapBase, dots, player, 1 / world.cell);
+}
+
+function updateHover() {
+  if (!mouse.over || mouse.rightDown) return;
+  const p = pick(mouse.x, mouse.y);
+  if (p.target) {
+    const opts = optionsFor(p.target);
+    UI.hover(opts[0].label + (opts.length > 1 ? ` <span class="small">/ ${opts.length} more</span>` : ''));
+    canvas.style.cursor = 'pointer';
+  } else { UI.hover(p.ground ? 'Walk here' : ''); canvas.style.cursor = 'default'; }
+}
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.05, (now - last) / 1000 || 0);
+  last = now; time += dt;
+
+  // camera keys
+  const turn = (keys['arrowleft'] || keys['a'] ? 1 : 0) - (keys['arrowright'] || keys['d'] ? 1 : 0);
+  const tilt = (keys['arrowup'] || keys['w'] ? 1 : 0) - (keys['arrowdown'] || keys['s'] ? 1 : 0);
+  cam.yaw += turn * 1.8 * dt;
+  cam.pitch = clamp(cam.pitch + tilt * 1.0 * dt, 0.25, 1.4);
+
+  updatePlayer(dt);
+  for (const e of ents) {
+    if (e.type === 'mob') updateMob(e, dt);
+    else if (e.type === 'dog') {
+      const moving = followPath(e, 5, dt);
+      e.model.position.set(e.x, e.y, e.z);
+      M.animateAnimal(e.model, time, moving);
+    } else if (e.type === 'fish') M.animateFishingSpot(e.model, time + e.x);
+    else if (e.type === 'cook' && e.model.userData.flame) e.model.userData.flame.scale.y = 1 + Math.sin(time * 11) * 0.18;
+    else if (e.type === 'npc') {
+      if (dist(e, player) < 9) face(e, player.x, player.z);
+      placeLabel(e.mark, e.x, e.y + 2.9, e.z);
+    }
+  }
+
+  if ((regenT += dt) > 7) { regenT = 0; if (state.hp < maxHp()) { state.hp++; UI.status(state.hp, maxHp(), countItem('coins')); } }
+  if ((saveT += dt) > 8) { saveT = 0; saveState(); }
+  if ((slowTick += dt) > 0.5) { slowTick = 0; slowUpdate(); }
+  if (++hoverTick % 4 === 0) updateHover();
+
+  marker.scale.setScalar(1 + Math.sin(time * 6) * 0.12);
+  if (waterMat) waterMat.opacity = 0.88 + Math.sin(time * 1.3) * 0.04;
+  updateCamera();
+
+  for (let i = floats.length - 1; i >= 0; i--) {
+    const f = floats[i];
+    f.age += dt;
+    if (f.age > f.life) { f.el.remove(); floats.splice(i, 1); continue; }
+    placeLabel(f.el, f.x, f.y + f.age * 1.2, f.z);
+    f.el.style.opacity = Math.min(1, (f.life - f.age) * 3);
+  }
+  renderer.render(scene, camera);
+}
+
+function resetGame() {
+  if (!confirm('Start over from the beginning? Your saved game will be erased.')) return;
+  try { localStorage.removeItem(SAVE_KEY); } catch (e) { /* ignore */ }
+  saveState = () => {};
+  location.reload();
+}
+
+async function start() {
+  await loadWorld();
+  ({ waterMat } = buildScene(scene));
+  mapBase = minimapImage();
+  populate();
+
+  const p = nearestFree(state.x, state.z) || START;
+  player.x = p.x; player.z = p.z; player.y = standY(p.x, p.z);
+  player.model = M.makePerson();
+  scene.add(player.model, marker);
+  marker.visible = false;
+
+  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame });
+  refresh();
+  resize();
+  addEventListener('beforeunload', saveState);
+  document.getElementById('loading').remove();
+  if (!state.kit) {
+    UI.banner('Ranch Quest', 'Talk to Granddad to get started');
+    UI.log('Welcome to the ranch. Granddad is waiting just outside the house.', 'quest');
+  } else UI.log('Welcome back to the ranch.', 'quest');
+
+  // handy for testing from the browser console
+  window.game = { state, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav,
+                  tp(x, z) { stopAll(); player.x = x; player.z = z; player.y = standY(x, z); } };
+  requestAnimationFrame(frame);
+}
+
+start().catch((err) => {
+  document.getElementById('loading').textContent = 'Could not load the ranch: ' + err.message;
+  console.error(err);
+});
