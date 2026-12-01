@@ -42,7 +42,11 @@ function freshState() {
 function loadState() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (raw) return Object.assign(freshState(), JSON.parse(raw));
+    if (raw) {
+      const s = Object.assign(freshState(), JSON.parse(raw));
+      s.inv = s.inv.map(slot => (slot && ITEMS[slot.id] ? slot : null));     // forget items that no longer exist
+      return s;
+    }
   } catch (e) { /* no saved game, or storage is blocked: start fresh */ }
   return freshState();
 }
@@ -238,25 +242,35 @@ const NPCS = [
   { id: 'mark', name: 'Mark', x: 614, z: 321, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
     chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
   { id: 'ranger', name: 'Ranger Hale', x: 432, z: 60, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
-    chat: "National forest starts just past that ridge. Mind the coyotes.", examine: 'A forest ranger from the Ouachita.' },
+    chat: "National forest starts just past that ridge. Mind the bobcats.", examine: 'A forest ranger from the Ouachita.' },
 ];
 const DOGS = [['Yellow dog', 0xd9b36a, 352, 263], ['Black dog', 0x2a2a2e, 296, 256], ['Brown dog', 0x7a5236, 153, 118],
               ['Spotted dog', 0xd8d2c4, 640, 316], ['Old hound', 0xa06a3c, 436, 150]];
 const SPOTS = [  // centre x, z, search radius, how many, fish, label
   [625, 330, 34, 3, ['bluegill', 'bass'], 'mark'], [470, 40, 46, 3, ['bluegill', 'bass'], '5acre'],
-  [355, 48, 28, 2, ['bluegill', 'perch'], 'noname'], [118, 128, 26, 2, ['perch', 'catfish'], 'landing'],
-  [385, 335, 34, 2, ['perch', 'catfish'], 'pool'],
+  [355, 48, 28, 2, ['bluegill', 'perch'], 'noname'], [118, 128, 26, 2, ['perch', 'catfish', 'gar'], 'landing'],
+  [385, 335, 34, 2, ['perch', 'catfish', 'gar'], 'pool'],
 ];
 const ROCKS = [[388, 302, 'stone'], [396, 298, 'stone'], [352, 306, 'stone'], [124, 140, 'stone'],
                [636, 92, 'iron_ore'], [662, 84, 'iron_ore'], [628, 74, 'iron_ore'], [668, 58, 'iron_ore']];
 const SPAWNS = [ // kind, centre x, z, radius, how many
-  ['armadillo', 310, 235, 40, 4], ['armadillo', 420, 200, 50, 3],
-  ['copperhead', 135, 142, 30, 3], ['copperhead', 600, 290, 40, 2], ['copperhead', 395, 95, 40, 2], ['copperhead', 330, 330, 22, 1],
-  ['hog', 185, 110, 60, 6], ['hog', 275, 140, 40, 2],
-  ['coyote', 560, 170, 60, 4], ['coyote', 690, 150, 50, 3], ['coyote', 600, 95, 40, 2],
-  ['tusker', 640, 80, 5, 1],
+  ['cottontail', 330, 240, 45, 4], ['cottontail', 440, 210, 50, 3], ['cottontail', 620, 300, 35, 2],
+  ['armadillo', 300, 225, 40, 3], ['armadillo', 420, 200, 50, 2],
+  ['turkey', 255, 200, 50, 3], ['turkey', 500, 250, 50, 3],
+  ['deer', 230, 230, 60, 3], ['deer', 520, 120, 50, 3], ['deer', 560, 300, 50, 2],
+  ['copperhead', 135, 150, 30, 2], ['copperhead', 395, 95, 40, 2], ['copperhead', 330, 330, 22, 1],
+  ['cottonmouth', 120, 118, 22, 2], ['cottonmouth', 470, 64, 22, 2], ['cottonmouth', 405, 348, 22, 1],
+  ['raccoon', 185, 110, 60, 6], ['raccoon', 275, 140, 40, 2],
+  ['rattlesnake', 630, 100, 30, 2], ['rattlesnake', 682, 92, 24, 2],
+  ['coyote', 560, 170, 60, 3], ['coyote', 690, 150, 50, 2],
+  ['bobcat', 700, 200, 50, 2], ['bobcat', 600, 60, 35, 1], ['bobcat', 730, 330, 40, 2],
+  ['bear', 640, 80, 5, 1],
+  ['otter', 112, 124, 12, 2], ['otter', 372, 334, 12, 2],
+  ['eagle', 470, 40, 1, 1], ['eagle', 250, 330, 1, 1], ['eagle', 625, 330, 1, 1],
 ];
-const MOB_SIZE = { armadillo: [0.6, 0.6], copperhead: [0.7, 0.4], hog: [0.9, 1.2], coyote: [0.8, 1.1], tusker: [1.4, 1.8] };
+const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 1.2], copperhead: [0.7, 0.4], cottonmouth: [0.7, 0.4],
+                   rattlesnake: [0.7, 0.4], deer: [0.9, 1.7], raccoon: [0.6, 0.6], coyote: [0.8, 1.1], bobcat: [0.8, 1.0],
+                   bear: [1.4, 1.8], otter: [0.7, 0.5], eagle: [2.2, 1.0] };
 
 function populate() {
   blockTile(386, 281);                     // the smoker is solid
@@ -320,8 +334,8 @@ function populate() {
       const a = seeded(n) * Math.PI * 2, r = Math.sqrt(seeded(n + 50)) * radius;
       const p = spot(cx + Math.cos(a) * r, cz + Math.sin(a) * r);
       const def = MOBS[kind];
-      addEnt({ type: 'mob', kind, def, name: def.name, x: p.x, z: p.z, sx: p.x, sz: p.z, hp: def.hp, r: MOB_SIZE[kind][0], h: MOB_SIZE[kind][1],
-               reach: kind === 'tusker' ? 2.8 : 2.2, model: M.makeMob(kind), target: null, attackT: 1, wanderT: rand() * 5,
+      addEnt({ type: 'mob', kind, def, name: def.name, x: p.x, z: p.z, sx: p.x, sz: p.z, hp: def.hp || 1, phase: seeded(n + 9) * 6.28, r: MOB_SIZE[kind][0], h: MOB_SIZE[kind][1],
+               reach: kind === 'bear' ? 2.8 : 2.2, model: M.makeMob(kind), target: null, attackT: 1, wanderT: rand() * 5,
                goal: null, dead: false, respawnT: 0, moving: false, examine: def.examine });
     }
   }
@@ -378,7 +392,8 @@ function optionsFor(t) {
     if (t.id === 'dusty') opts.push({ label: `Trade with ${name}`, fn: () => approach(t, t.reach, () => UI.openShop(SHOP)) });
     examine(t.examine);
   } else if (t.type === 'mob') {
-    opts.push({ label: `Attack ${name} <span class="small">(level ${t.def.level})</span>`, fn: () => attack(t) });
+    if (t.def.watch) opts.push({ label: `Watch ${name}`, fn: () => UI.log(t.def.watch) });
+    else opts.push({ label: `Attack ${name} <span class="small">(level ${t.def.level})</span>`, fn: () => attack(t) });
     examine(t.examine);
   } else if (t.type === 'dog') {
     if (state.quests.dogs === 1 && !state.dogs[t.idx]) opts.push({ label: `Send ${name} home`, fn: () => approach(t, t.reach, () => sendDogHome(t)) });
@@ -670,14 +685,14 @@ function updateFight(dt) {
 }
 
 function killMob(m) {
-  m.dead = true; m.respawnT = m.kind === 'tusker' ? 90 : 30; m.target = null; m.model.visible = false;
+  m.dead = true; m.respawnT = m.kind === 'bear' ? 90 : 30; m.target = null; m.model.visible = false;
   if (m.bar) m.bar.style.display = 'none';
-  UI.log(`You have beaten the ${m.name.toLowerCase()}.`.replace('the old tusker', 'Old Tusker'), 'good');
+  UI.log(m.kind === 'bear' ? `You have beaten ${m.name}!` : `You ${m.def.game ? 'bag' : 'have beaten'} the ${m.name.toLowerCase()}.`, 'good');
   for (const [id, chance, lo, hi] of m.def.loot) {
     if (rand() < chance) dropLoot(id, lo ? lo + Math.floor(rand() * (hi - lo + 1)) : 1, m.x, m.z);
   }
-  if (m.kind === 'hog' && state.quests.hogs === 1) bump('hogs', 4, 'That is four hogs. Go and tell Dusty.');
-  if (m.kind === 'tusker' && state.quests.car === 3) { setStage('car', 4); UI.log('Old Tusker is finished. Ranger Hale should know.', 'quest'); }
+  if (m.kind === 'raccoon' && state.quests.varmints === 1) bump('raccoons', 5, 'That is five raccoons. Go and tell Dusty.');
+  if (m.kind === 'bear' && state.quests.car === 3) { setStage('car', 4); UI.log('Old Blackjack is beaten. Ranger Hale should know.', 'quest'); }
   player.fighting = null;
 }
 
@@ -699,6 +714,15 @@ function updateMob(m, dt) {
     return;
   }
   const d = dist(m, player);
+  if (m.def.fly) {                                      // birds circle high over their patch
+    const [radius, height] = m.def.fly, a = time * m.def.speed / radius + m.phase;
+    m.x = m.sx + Math.cos(a) * radius; m.z = m.sz + Math.sin(a) * radius;
+    m.y = Math.max(ground(m.x, m.z), 0) + height + Math.sin(time * 0.4 + m.phase) * 3;
+    m.model.position.set(m.x, m.y, m.z);
+    m.model.rotation.y = -a;                            // nose along the circle
+    M.animateAnimal(m.model, time + m.phase, true);
+    return;
+  }
   if (d > 150) return;                                  // too far away to matter
   m.moving = false;
   if (!m.target && m.def.aggro && d < m.def.aggro && combatLevel() <= m.def.level * 2) m.target = player;
@@ -835,7 +859,7 @@ function bump(key, target, doneText) {
   else if (n < target) UI.log(`${n} of ${target}.`, 'quest');
 }
 const count = (key) => state.counts[key] || 0;
-const cookedFish = () => countItem('bluegill') + countItem('perch') + countItem('bass') + countItem('catfish');
+const cookedFish = () => Object.keys(COOKING).reduce((n, id) => n + countItem(id), 0);      // any cooked fish or game
 const logCount = () => countItem('oak_log') + countItem('cedar_log') + countItem('pine_log');
 function takeAny(ids, n) {
   for (const id of ids) { const k = Math.min(n, countItem(id)); removeItem(id, k); n -= k; }
@@ -846,13 +870,13 @@ function takeAny(ids, n) {
 const QUESTS = {
   supper: {
     npc: 'granddad',
-    offer: "I've got the smoker going but nothing to put on it. Catch three fish, cook them on the smoker by the deck, and bring them to me. Any of the ponds will do, and there's a spot on the river just below the house.",
+    offer: "I've got the smoker going but nothing to put on it. Catch three fish, cook them on the smoker by the deck, and bring them to me. Any of the ponds will do, and there's a spot on the river just below the house. Rabbit or turkey off the smoker is fine too.",
     accept: "I'll catch supper.",
     remind: "Three cooked fish, that's all I ask. Click a fishing spot, then cook what you catch on the smoker.",
     ready: () => cookedFish() >= 3,
-    finish() { takeAny(['bluegill', 'perch', 'bass', 'catfish'], 3); give('coins', 60); addXp('Cooking', 150); },
+    finish() { takeAny(Object.keys(COOKING), 3); give('coins', 60); addXp('Cooking', 150); },
     done: "Now that's supper! Here's a little something, and you've learned your way around a smoker too.",
-    journal: (s) => s === DONE ? 'You cooked supper for Granddad.' : s ? `Bring Granddad 3 cooked fish. You have ${Math.min(3, cookedFish())}.` : 'Talk to Granddad by the house.',
+    journal: (s) => s === DONE ? 'You cooked supper for Granddad.' : s ? `Bring Granddad 3 cooked fish (cooked rabbit or turkey will do). You have ${Math.min(3, cookedFish())}.` : 'Talk to Granddad by the house.',
   },
   wood: {
     npc: 'granddad', after: 'supper',
@@ -884,32 +908,32 @@ const QUESTS = {
     done: "Ten already? Well, I'll be. Here, take my spinning rod. You'll get to a hundred faster than I did.",
     journal: (s) => s === DONE ? "You proved yourself at Mark's pond." : s ? `Catch 10 fish in Mark's pond: ${Math.min(10, count('markFish'))} of 10.` : "Talk to Mark at his pond, out east.",
   },
-  hogs: {
+  varmints: {
     npc: 'dusty',
-    offer: "Wild hogs are tearing up the pecan orchard, out west past the pasture. If you'd run off four of them I'd make it worth your while. Wear something tough, they bite.",
-    accept: "I'll deal with the hogs.",
-    remind: () => `${count('hogs')} of four so far. They're thick around the pecan trees.`,
-    ready: () => count('hogs') >= 4,
+    offer: "Raccoons are stripping the pecan orchard, out west past the pasture. They've had half the crop already. Run off five of them and I'll make it worth your while. Mind your fingers, they bite.",
+    accept: "I'll deal with the raccoons.",
+    remind: () => `${count('raccoons')} of five so far. They're thick around the pecan trees.`,
+    ready: () => count('raccoons') >= 5,
     finish() { give('machete'); give('coins', 80); },
     done: "The orchard thanks you. Take this machete, and here's eighty for your trouble.",
-    journal: (s) => s === DONE ? 'You cleared the hogs out of the orchard.' : s ? `Beat 4 wild hogs in the pecan orchard: ${Math.min(4, count('hogs'))} of 4.` : 'Dusty at the shop has a job for someone brave.',
+    journal: (s) => s === DONE ? 'You ran the raccoons out of the orchard.' : s ? `Run off 5 raccoons in the pecan orchard: ${Math.min(5, count('raccoons'))} of 5.` : 'Dusty at the shop has a job for someone brave.',
   },
   car: {
     npc: 'ranger',
     offer: "Folks say there's an old car rusting away up on the overlook, east of here where the hill drops to the river. No road ever went up there. Would you go and see if it's true?",
     accept: "I'll go look.",
-    remind: () => stage('car') === 1 ? "The overlook is the steep wooded hill to the east. Look for the car near the top." : "Old Tusker dens up near that car. Be ready before you go: good food and a real blade.",
+    remind: () => stage('car') === 1 ? "The overlook is the steep wooded hill to the east. Look for the car near the top." : "Old Blackjack dens up near that car. Be ready before you go: good food and a real blade.",
     talk(s) {
       if (s === 2) {
         setStage('car', 3);
-        return "So it's real! Nobody knows how it got there. But listen, I found tracks while you were gone. Old Tusker, the biggest boar in the county, has moved in up there. Somebody has to deal with him. Eat well first.";
+        return "So it's real! Nobody knows how it got there. But listen, I found tracks while you were gone. Bear tracks, the biggest I've ever seen. Old Blackjack has moved in up there. Somebody has to deal with him. Eat well first.";
       }
     },
     ready: () => stage('car') === 4,
     finish() { give('ranger_hat'); give('coins', 300); addXp(state.style, 400); },
-    done: "You beat Old Tusker? I'd not have believed it. The forest is safer for it. Wear this hat, you've earned it.",
-    journal: (s) => s === DONE ? 'You found the old car and beat Old Tusker.' : s === 1 ? 'Find the old car on the overlook, on the hill to the east.'
-      : s === 2 ? 'Tell Ranger Hale about the car.' : s === 3 ? 'Beat Old Tusker, near the old car.' : s === 4 ? 'Tell Ranger Hale that Old Tusker is beaten.'
+    done: "You beat Old Blackjack? I'd not have believed it. The forest is safer for it. Wear this hat, you've earned it.",
+    journal: (s) => s === DONE ? 'You found the old car and beat Old Blackjack.' : s === 1 ? 'Find the old car on the overlook, on the hill to the east.'
+      : s === 2 ? 'Tell Ranger Hale about the car.' : s === 3 ? 'Beat Old Blackjack, the black bear near the old car.' : s === 4 ? 'Tell Ranger Hale that Old Blackjack is beaten.'
       : 'Ranger Hale, by the red gate up north, is curious about something.',
   },
 };

@@ -35,7 +35,7 @@ export const ITEMS = {
   pickaxe:      { name: 'Old pickaxe', icon: '⛏️', value: 40, tool: ['pick', 0], examine: 'For breaking rock.' },
 
   knife:        { name: 'Pocket knife', icon: '🔪', value: 10, equip: ['weapon', 2, 2, 0], examine: 'Every ranch kid has one.' },
-  machete:      { name: 'Machete', icon: '🗡️', value: 180, equip: ['weapon', 9, 8, 0], examine: 'For clearing brush. And hogs.' },
+  machete:      { name: 'Machete', icon: '🗡️', value: 180, equip: ['weapon', 9, 8, 0], examine: 'For clearing brush, and whatever is in it.' },
   bush_hook:    { name: 'Bush hook', icon: '🪝', value: 700, equip: ['weapon', 16, 18, 0], examine: 'A long-handled brush blade.' },
 
   straw_hat:    { name: 'Straw hat', icon: '👒', value: 30, equip: ['head', 0, 0, 1], examine: 'Keeps the sun off.' },
@@ -52,26 +52,40 @@ export const ITEMS = {
   raw_perch:    { name: 'Raw perch', icon: '🐟', value: 6, raw: 'perch', examine: 'A river perch.' },
   raw_bass:     { name: 'Raw bass', icon: '🐟', value: 16, raw: 'bass', examine: 'A fat largemouth bass.' },
   raw_catfish:  { name: 'Raw catfish', icon: '🐡', value: 30, raw: 'catfish', examine: 'A whiskered channel cat.' },
+  raw_gar:      { name: 'Raw gar', icon: '🐊', value: 55, raw: 'gar', examine: 'Long, armoured and full of teeth.' },
   bluegill:     { name: 'Fried bluegill', icon: '🍤', value: 9, heal: 3, examine: 'Crispy.' },
   perch:        { name: 'Fried perch', icon: '🍤', value: 11, heal: 4, examine: 'Crispy.' },
   bass:         { name: 'Grilled bass', icon: '🍤', value: 28, heal: 8, examine: 'Supper.' },
   catfish:      { name: 'Fried catfish', icon: '🍤', value: 52, heal: 13, examine: 'With cornmeal. The best.' },
-  burnt_fish:   { name: 'Burnt fish', icon: '⚫', value: 0, examine: 'Not even the dogs want it.' },
+  gar:          { name: 'Fried gar balls', icon: '🍤', value: 90, heal: 17, examine: 'A river-bottom delicacy.' },
+  burnt_fish:   { name: 'Burnt food', icon: '⚫', value: 0, examine: 'Not even the dogs want it.' },
 
   pecans:       { name: 'Pecans', icon: '🥜', stack: true, value: 2, heal: 1, examine: 'From the orchard.' },
   blackberries: { name: 'Blackberries', icon: '🫐', stack: true, value: 3, heal: 2, examine: 'Worth the scratches.' },
   stone:        { name: 'River stone', icon: '🪨', value: 4, examine: 'A smooth grey stone.' },
   iron_ore:     { name: 'Iron ore', icon: '🟤', value: 22, examine: 'Heavy, rusty-looking rock.' },
 
+  raw_rabbit:   { name: 'Raw rabbit', icon: '🥩', value: 6, raw: 'rabbit', examine: 'A dressed cottontail.' },
+  raw_turkey:   { name: 'Raw turkey', icon: '🍗', value: 14, raw: 'turkey', examine: 'A wild turkey, plucked.' },
+  raw_venison:  { name: 'Raw venison', icon: '🥩', value: 22, raw: 'venison', examine: 'Backstrap from a whitetail.' },
+  rabbit:       { name: 'Roast rabbit', icon: '🍖', value: 10, heal: 4, examine: 'Tastes like chicken.' },
+  turkey:       { name: 'Roast turkey', icon: '🍖', value: 24, heal: 7, examine: 'Not just for Thanksgiving.' },
+  venison:      { name: 'Venison steak', icon: '🍖', value: 38, heal: 10, examine: 'Seared on the smoker.' },
+
   shell:        { name: 'Armadillo shell', icon: '🐚', value: 8, examine: 'An armadillo left this behind.' },
-  snakeskin:    { name: 'Snakeskin', icon: '🐍', value: 18, examine: 'Copper-coloured bands.' },
-  hog_hide:     { name: 'Hog hide', icon: '🟫', value: 26, examine: 'Bristly.' },
-  tusk:         { name: 'Hog tusk', icon: '🦷', value: 45, examine: 'Curved and sharp.' },
+  feather:      { name: 'Turkey feather', icon: '🪶', stack: true, value: 3, examine: 'Barred brown and black.' },
+  snakeskin:    { name: 'Snakeskin', icon: '🐍', value: 18, examine: 'Dry and patterned.' },
+  rattle:       { name: 'Rattlesnake rattle', icon: '🪇', value: 40, examine: 'Eleven buttons long.' },
+  deer_hide:    { name: 'Deer hide', icon: '🟫', value: 30, examine: 'Soft tan buckskin.' },
+  raccoon_pelt: { name: 'Raccoon pelt', icon: '🦝', value: 24, examine: 'Ringed tail and all.' },
   pelt:         { name: 'Coyote pelt', icon: '🐺', value: 60, examine: 'Grey and soft.' },
+  bobcat_pelt:  { name: 'Bobcat pelt', icon: '🐆', value: 95, examine: 'Spotted, with tufted ears.' },
+  bear_claw:    { name: 'Bear claw', icon: '🦴', value: 120, examine: 'As long as your finger.' },
 };
 
-/* What each raw fish needs to be cooked, and the experience it gives. */
-export const COOKING = { bluegill: [1, 25], perch: [1, 28], bass: [8, 60], catfish: [16, 100] };
+/* What each raw fish or meat needs to be cooked, and the experience it gives. */
+export const COOKING = { bluegill: [1, 25], perch: [1, 28], rabbit: [1, 30], turkey: [3, 40], venison: [6, 55],
+                         bass: [8, 60], catfish: [16, 100], gar: [26, 140] };
 
 /* Fish: level needed, experience, item. */
 export const FISH = {
@@ -79,6 +93,7 @@ export const FISH = {
   perch:    { level: 1, xp: 22, item: 'raw_perch' },
   bass:     { level: 10, xp: 50, item: 'raw_bass' },
   catfish:  { level: 20, xp: 90, item: 'raw_catfish' },
+  gar:      { level: 30, xp: 130, item: 'raw_gar' },
 };
 
 /* Trees, by kind number (see world.js). */
@@ -91,19 +106,39 @@ export const TREES = [
 ];
 
 /* ----------------------------------------------------------- creatures
+ * All of these live in the Ouachita country of south-east Oklahoma.
  * level is shown to the player. attack/defence work like the player's
- * skills, maxHit is the most damage one bite can do.                      */
+ * skills, maxHit is the most damage one bite can do. aggro is how close
+ * (metres) you can get before it comes at you; 0 = it never starts a fight.
+ * game  = hunted for the table      watch = can only be watched, never fought
+ * fly   = [circle radius, height]   for birds on the wing                 */
 export const MOBS = {
+  cottontail: { name: 'Cottontail rabbit', level: 1, hp: 4, attack: 1, defence: 1, maxHit: 1, speed: 3.6, aggro: 0, game: true,
+                loot: [['raw_rabbit', 0.9]], examine: 'An eastern cottontail, all ears and nerves.' },
   armadillo:  { name: 'Armadillo', level: 1, hp: 6, attack: 1, defence: 1, maxHit: 1, speed: 2.2, aggro: 0,
-                loot: [['shell', 0.6], ['coins', 0.5, 2, 6]], examine: 'It minds its own business.' },
+                loot: [['shell', 0.6], ['coins', 0.5, 2, 6]], examine: 'A nine-banded armadillo. It minds its own business.' },
+  turkey:     { name: 'Wild turkey', level: 2, hp: 7, attack: 2, defence: 1, maxHit: 1, speed: 3.0, aggro: 0, game: true,
+                loot: [['raw_turkey', 0.9], ['feather', 0.8, 1, 4]], examine: 'A big bronze gobbler.' },
   copperhead: { name: 'Copperhead', level: 3, hp: 9, attack: 4, defence: 2, maxHit: 3, speed: 2.4, aggro: 5,
                 loot: [['snakeskin', 0.7], ['coins', 0.4, 3, 9]], examine: 'Watch where you step.' },
-  hog:        { name: 'Wild hog', level: 7, hp: 22, attack: 8, defence: 6, maxHit: 5, speed: 3.4, aggro: 7,
-                loot: [['hog_hide', 0.7], ['tusk', 0.25], ['coins', 0.7, 5, 20]], examine: 'They root up the whole orchard.' },
+  deer:       { name: 'White-tailed deer', level: 4, hp: 14, attack: 3, defence: 4, maxHit: 2, speed: 4.6, aggro: 0, game: true,
+                loot: [['raw_venison', 0.9], ['deer_hide', 0.6]], examine: 'A whitetail buck, ears swivelling.' },
+  raccoon:    { name: 'Raccoon', level: 5, hp: 13, attack: 6, defence: 4, maxHit: 3, speed: 3.2, aggro: 4,
+                loot: [['raccoon_pelt', 0.6], ['pecans', 0.6, 3, 8], ['coins', 0.4, 4, 12]], examine: 'A masked bandit with a belly full of pecans.' },
+  cottonmouth:{ name: 'Cottonmouth', level: 7, hp: 16, attack: 10, defence: 5, maxHit: 5, speed: 2.4, aggro: 5,
+                loot: [['snakeskin', 0.7], ['coins', 0.5, 6, 16]], examine: 'A water moccasin. It will not back down.' },
+  rattlesnake:{ name: 'Timber rattlesnake', level: 10, hp: 20, attack: 13, defence: 7, maxHit: 7, speed: 2.4, aggro: 4,
+                loot: [['rattle', 0.6], ['snakeskin', 0.5], ['coins', 0.5, 8, 22]], examine: 'You hear it before you see it.' },
   coyote:     { name: 'Coyote', level: 12, hp: 34, attack: 14, defence: 10, maxHit: 7, speed: 4.2, aggro: 9,
                 loot: [['pelt', 0.6], ['coins', 0.7, 10, 35]], examine: 'You hear them singing at night.' },
-  tusker:     { name: 'Old Tusker', level: 22, hp: 80, attack: 22, defence: 16, maxHit: 11, speed: 3.6, aggro: 10,
-                loot: [['tusk', 1], ['tusk', 1], ['hog_hide', 1], ['coins', 1, 120, 180]], examine: 'The biggest boar anyone has ever seen.' },
+  bobcat:     { name: 'Bobcat', level: 16, hp: 44, attack: 18, defence: 14, maxHit: 8, speed: 4.4, aggro: 8,
+                loot: [['bobcat_pelt', 0.6], ['coins', 0.7, 15, 50]], examine: 'Tufted ears, stub tail, and no fear at all.' },
+  bear:       { name: 'Old Blackjack', level: 24, hp: 90, attack: 23, defence: 17, maxHit: 12, speed: 3.6, aggro: 10,
+                loot: [['bear_claw', 1], ['bear_claw', 1], ['coins', 1, 120, 180]], examine: 'The biggest black bear in the Ouachitas.' },
+  otter:      { name: 'River otter', speed: 2.6, aggro: 0, watch: 'The otter slides down the bank, rolls over and looks right at you.',
+                examine: 'A river otter, sleek and playful.' },
+  eagle:      { name: 'Bald eagle', speed: 9, aggro: 0, fly: [34, 26], watch: 'The eagle wheels overhead on wide dark wings, watching the water for fish.',
+                examine: 'A bald eagle. They winter along the river.' },
 };
 
 /* What Dusty sells at the shop: item and price. */
@@ -122,7 +157,7 @@ export const PLACES = [
 
 export const QUEST_NAMES = {
   supper: 'Supper Time', wood: 'Winter Wood', dogs: 'Round Up the Dogs',
-  mark: 'A Hundred in a Day', hogs: 'Hog Trouble', car: 'The Old Car',
+  mark: 'A Hundred in a Day', varmints: 'Pecan Thieves', car: 'The Old Car',
 };
 
 /* Choices offered when someone builds their character. */

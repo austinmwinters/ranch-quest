@@ -109,23 +109,80 @@ function quadruped({ body, belly = body, len, tall, wide, leg, head, snout = 0, 
   return g;
 }
 
+function snake(a, b, head) {
+  // a row of flat segments that wiggle
+  const g = new THREE.Group(), segs = [];
+  for (let i = 0; i < 6; i++) {
+    const s = box(0.14, 0.1, 0.26, i % 2 ? a : b, 0, 0.06, 0.6 - i * 0.24);
+    segs.push(s); g.add(s);
+  }
+  g.add(box(0.18, 0.11, 0.2, head, 0, 0.07, 0.82));
+  g.userData = { segs };
+  return g;
+}
+
 export function makeMob(kind) {
-  if (kind === 'hog') return quadruped({ body: 0x3c3430, belly: 0x2a2422, len: 1.3, tall: 0.6, wide: 0.55, leg: 0.4, head: 0.42, snout: 0.28, tail: 0.15, ears: 0.14 });
-  if (kind === 'tusker') {
-    const g = quadruped({ body: 0x2a2220, belly: 0x1c1716, len: 2.1, tall: 1.0, wide: 0.95, leg: 0.6, head: 0.7, snout: 0.45, tail: 0.25, ears: 0.2 });
-    for (const sx of [1, -1]) g.add(box(0.07, 0.3, 0.07, 0xf0ead8, sx * 0.24, 1.25, 1.75));
+  if (kind === 'copperhead') return snake(0x8a4a2a, 0xc08a52, 0xb0703c);
+  if (kind === 'cottonmouth') return snake(0x2e2a22, 0x4a4234, 0x3a3428);
+  if (kind === 'rattlesnake') {
+    const g = snake(0x3a3026, 0xb9a26a, 0x9a8a5a);
+    g.add(box(0.08, 0.08, 0.2, 0xd8cfae, 0, 0.12, -0.74));                       // the rattle
     return g;
   }
   if (kind === 'coyote') return quadruped({ body: 0x9a8a72, belly: 0xc9bca6, len: 1.1, tall: 0.38, wide: 0.32, leg: 0.5, head: 0.3, snout: 0.22, tail: 0.5, ears: 0.16 });
   if (kind === 'armadillo') return quadruped({ body: 0x8f8778, belly: 0x6f675a, len: 0.6, tall: 0.3, wide: 0.36, leg: 0.12, head: 0.18, snout: 0.14, tail: 0.3 });
-  // copperhead: a row of flat segments that wiggle
-  const g = new THREE.Group(), segs = [];
-  for (let i = 0; i < 6; i++) {
-    const s = box(0.14, 0.1, 0.26, i % 2 ? 0x8a4a2a : 0xc08a52, 0, 0.06, 0.6 - i * 0.24);
-    segs.push(s); g.add(s);
+  if (kind === 'cottontail') {
+    const g = quadruped({ body: 0x9a7f62, belly: 0xb89a7a, len: 0.4, tall: 0.24, wide: 0.24, leg: 0.1, head: 0.18, ears: 0.2 });
+    g.add(box(0.1, 0.1, 0.08, 0xf4f0e6, 0, 0.26, -0.24));                        // the cotton tail
+    return g;
   }
-  g.add(box(0.18, 0.11, 0.2, 0xb0703c, 0, 0.07, 0.82));
-  g.userData = { segs };
+  if (kind === 'raccoon') {
+    const g = quadruped({ body: 0x77736c, belly: 0x55524c, len: 0.6, tall: 0.3, wide: 0.32, leg: 0.16, head: 0.24, snout: 0.12, ears: 0.08 });
+    g.add(box(0.26, 0.07, 0.03, 0x1c1c1e, 0, 0.42, 0.5));                        // the mask
+    for (let i = 0; i < 4; i++) g.add(box(0.12, 0.12, 0.1, i % 2 ? 0x1c1c1e : 0x8a867e, 0, 0.4, -0.35 - i * 0.1));   // ringed tail
+    return g;
+  }
+  if (kind === 'deer') {
+    const g = quadruped({ body: 0xa97c50, belly: 0x8a6440, len: 1.25, tall: 0.45, wide: 0.36, leg: 0.75, head: 0.26, snout: 0.2, ears: 0.14 });
+    g.add(box(0.14, 0.4, 0.16, 0xa97c50, 0, 1.3, 0.62), box(0.12, 0.14, 0.06, 0xf4f0e6, 0, 1.12, -0.66));   // neck, white tail
+    for (const sx of [1, -1]) g.add(box(0.04, 0.3, 0.04, 0xd8cfae, sx * 0.1, 1.42, 0.68), box(0.2, 0.04, 0.04, 0xd8cfae, sx * 0.2, 1.52, 0.68));   // antlers
+    return g;
+  }
+  if (kind === 'turkey') {
+    const g = new THREE.Group(), legs = [];
+    g.add(box(0.36, 0.36, 0.5, 0x4a3828, 0, 0.6, 0), box(0.1, 0.36, 0.1, 0x5a4634, 0, 0.9, 0.24),
+          box(0.12, 0.12, 0.14, 0x9a3a32, 0, 1.1, 0.27), box(0.04, 0.04, 0.08, 0xd8b23a, 0, 1.08, 0.37),
+          box(0.56, 0.44, 0.05, 0x6a4a30, 0, 0.82, -0.28), box(0.6, 0.08, 0.05, 0xd8cfae, 0, 1.06, -0.28));   // tail fan
+    for (const sx of [1, -1]) { const l = limb(0.05, 0.42, 0.05, 0x8a6a48, sx * 0.1, 0.42, 0); legs.push(l); g.add(l); }
+    g.userData = { legs: [legs[0], legs[1], legs[1], legs[0]] };
+    return g;
+  }
+  if (kind === 'bobcat') {
+    const g = quadruped({ body: 0xb08a5c, belly: 0xd8c4a0, len: 0.9, tall: 0.36, wide: 0.32, leg: 0.42, head: 0.3, snout: 0.1, tail: 0.12, ears: 0.14 });
+    for (const [x, z] of [[0.17, 0.2], [-0.17, -0.1], [0.17, -0.3], [-0.17, 0.3]]) g.add(box(0.02, 0.08, 0.08, 0x5a4230, x, 0.62, z));   // spots
+    return g;
+  }
+  if (kind === 'bear') {
+    const g = quadruped({ body: 0x1e1a18, belly: 0x161312, len: 1.9, tall: 0.95, wide: 0.95, leg: 0.6, head: 0.62, tail: 0.1, ears: 0.14 });
+    g.add(box(0.3, 0.26, 0.3, 0x8a6a48, 0, 1.2, 1.6), box(0.12, 0.1, 0.06, 0x101010, 0, 1.26, 1.77));   // tan muzzle, nose
+    return g;
+  }
+  if (kind === 'otter') {
+    const g = quadruped({ body: 0x4e3a2a, belly: 0x8a705a, len: 0.85, tall: 0.2, wide: 0.24, leg: 0.1, head: 0.2, snout: 0.08, tail: 0.5 });
+    g.add(box(0.16, 0.08, 0.1, 0xb8a48a, 0, 0.2, 0.5));                          // pale chin
+    return g;
+  }
+  // bald eagle, wings out
+  const g = new THREE.Group(), wings = [];
+  g.add(box(0.3, 0.26, 0.8, 0x2e2620, 0, 0, 0), box(0.24, 0.24, 0.26, 0xf4f0e6, 0, 0.06, 0.5),
+        box(0.08, 0.08, 0.14, 0xe0b02a, 0, 0.02, 0.68), box(0.3, 0.06, 0.34, 0xf4f0e6, 0, 0, -0.55));
+  for (const sx of [1, -1]) {
+    const w = new THREE.Group();
+    w.position.set(sx * 0.15, 0.08, 0.05);
+    w.add(box(1.2, 0.05, 0.5, 0x2e2620, sx * 0.6, 0, 0), box(0.5, 0.04, 0.36, 0x1e1814, sx * 1.4, 0, -0.04));
+    wings.push(w); g.add(w);
+  }
+  g.userData = { wings };
   return g;
 }
 
@@ -139,6 +196,7 @@ export function animateAnimal(g, t, moving) {
     const s = moving ? Math.sin(t * 12) * 0.6 : 0;
     u.legs[0].rotation.x = s; u.legs[3].rotation.x = s; u.legs[1].rotation.x = -s; u.legs[2].rotation.x = -s;
   }
+  if (u.wings) { const f = Math.sin(t * 2.2) * 0.22; u.wings[0].rotation.z = f; u.wings[1].rotation.z = -f; }
   if (u.segs) u.segs.forEach((seg, i) => { seg.position.x = Math.sin(t * (moving ? 9 : 2) + i * 0.9) * 0.07; });
 }
 
