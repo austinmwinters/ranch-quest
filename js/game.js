@@ -12,6 +12,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, findPath, nearestFree,
          tileFree, computeReach, blockTile, rayGround, setTreeAlive, minimapImage } from './world.js';
 import * as M from './models.js';
+import { setupInteriors, updateInteriors } from './interiors.js';
+import { buildScenery } from './scenery.js';
 import { ITEMS, SKILLS, COOKING, FISH, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 
@@ -173,6 +175,7 @@ const canvas = document.getElementById('view');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.localClippingEnabled = true;       // lets a building's walls be cut down when you are inside
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb2d0e4);
 scene.fog = new THREE.Fog(0xb2d0e4, 150, 620);
@@ -230,7 +233,7 @@ const marker = M.makeMarker();
 let time = 0, waterMat = null, mapBase = null, creating = false;
 
 function addEnt(e) {
-  e.y = e.onWater ? waterLevel(e.x, e.z) : standY(e.x, e.z);
+  e.y = e.fixY !== undefined ? e.fixY : e.onWater ? waterLevel(e.x, e.z) : standY(e.x, e.z);
   if (e.model) { e.model.position.set(e.x, e.y, e.z); scene.add(e.model); }
   ents.push(e);
   return e;
@@ -293,7 +296,10 @@ const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 
                    rattlesnake: [0.7, 0.4], deer: [0.9, 1.7], raccoon: [0.6, 0.6], coyote: [0.8, 1.1], bobcat: [0.8, 1.0],
                    bear: [1.4, 1.8], otter: [0.7, 0.5], eagle: [2.2, 1.0] };
 
+let indoors = -1;                          // which building the player is inside (-1 = outdoors)
+
 function populate() {
+  setupInteriors(scene, { addEnt, rest });  // rooms, doors and furniture (changes where you can walk)
   blockTile(386, 281);                     // the smoker is solid
   computeReach(START.x, START.z);          // work out where it is possible to walk
 
@@ -389,7 +395,7 @@ function pick(clientX, clientY) {
   const g = rayGround(o, d);
   let best = null, bestT = g ? g.t + 0.5 : 1e9;
   for (const e of ents) {
-    if (e.dead) continue;
+    if (e.dead || (e.indoor !== undefined && e.indoor !== indoors)) continue;      // can't click furniture through a roof
     const t = rayHit(o, d, e.x, e.y, e.z, e.h, e.r);
     if (t >= 0 && t < bestT) { bestT = t; best = e; }
   }
@@ -437,6 +443,7 @@ function optionsFor(t) {
     opts.push({ label: `Take ${name}`, fn: () => approach(t, t.reach, () => takeLoot(t)) });
     examine(t.examine);
   } else if (t.type === 'thing') {
+    if (t.use) opts.push({ label: `${t.use.label} ${name}`, fn: () => approach(t, t.reach, t.use.fn) });
     if (t.prop === 'bell') opts.push({ label: `Ring ${name}`, fn: () => approach(t, t.reach, () => UI.log('CLANG! CLANG! The dinner bell rings out across the ranch.', 'say')) });
     if (t.prop === 'hoop') opts.push({ label: `Shoot a basket at ${name}`, fn: () => approach(t, t.reach, () => shootHoop()) });
     opts.push({ label: `Look at ${name}`, fn: () => approach(t, t.reach, () => lookAt(t)) });
@@ -449,6 +456,14 @@ function shootHoop() {
   const made = rand() < 0.45, n = state.counts.baskets = (state.counts.baskets || 0) + (made ? 1 : 0);
   UI.log(made ? ['Swish!', 'Off the backboard and in!', 'Nothing but rim... and it drops!'][Math.floor(rand() * 3)] + ` That's ${n} made.`
               : ['Clang. Off the rim.', 'Air ball. Nobody saw that.', 'It rolls around the rim and out.'][Math.floor(rand() * 3)], made ? 'good' : '');
+}
+
+/* Sleeping in a bed: back to full health and energy. */
+function rest() {
+  state.hp = maxHp(); state.energy = 100;
+  UI.log('You lie down for a while and wake up rested.', 'good');
+  UI.banner('Zzz...', 'Health and energy restored');
+  refresh();
 }
 
 function lookAt(t) {
@@ -578,6 +593,7 @@ function updatePlayer(dt) {
     }
   }
   const walking = followPath(player, state.run ? RUN_SPEED : WALK_SPEED, dt);
+  indoors = updateInteriors(player);
   updateEnergy(dt, walking);
   if (!walking && player.onArrive) { const fn = player.onArrive; player.onArrive = null; fn(); }
   if (!walking && !player.chase) marker.visible = marker.visible && (player.activity || player.fighting) ? true : false;
@@ -1142,7 +1158,8 @@ function frame(now) {
       e.model.position.set(e.x, e.y, e.z);
       M.animateAnimal(e.model, time, moving);
     } else if (e.type === 'fish') M.animateFishingSpot(e.model, time + e.x);
-    else if (e.type === 'cook' && e.model.userData.flame) e.model.userData.flame.scale.y = 1 + Math.sin(time * 11) * 0.18;
+    else if (e.type === 'cook' && e.model && e.model.userData.flame) e.model.userData.flame.scale.y = 1 + Math.sin(time * 11) * 0.18;
+    else if (e.flame) e.flame.scale.y = 1 + Math.sin(time * 9 + e.x) * 0.2;
     else if (e.type === 'npc') {
       if (dist(e, player) < 9) face(e, player.x, player.z);
       placeLabel(e.mark, e.x, e.y + 2.9, e.z);
@@ -1214,6 +1231,7 @@ async function start() {
   ({ waterMat } = buildScene(scene));
   mapBase = minimapImage();
   populate();
+  buildScenery(scene);
 
   const p = nearestFree(state.x, state.z) || START;
   player.x = p.x; player.z = p.z; player.y = standY(p.x, p.z);

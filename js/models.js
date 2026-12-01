@@ -13,7 +13,7 @@ function mat(hex) {
 }
 
 /* A box w wide, h tall, d deep, centred at (x, y, z). */
-function box(w, h, d, hex, x = 0, y = 0, z = 0) {
+export function box(w, h, d, hex, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(unitBox, mat(hex));
   m.scale.set(w, h, d);
   m.position.set(x, y, z);

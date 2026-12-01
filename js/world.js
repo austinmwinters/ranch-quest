@@ -12,7 +12,7 @@ import * as THREE from '../vendor/three.module.min.js';
 // Colours in this game are written exactly as they should appear on screen.
 THREE.ColorManagement.enabled = false;
 
-export const TILE = 2;                 // walking grid: 2 m squares
+export const TILE = 1;                 // walking grid: 1 m squares (fine enough for rooms and doorways)
 export const world = {};               // filled in by loadWorld()
 export const nav = { w: 0, h: 0, blocked: null, reach: null };
 
@@ -103,7 +103,7 @@ function buildNav() {
     }
   }
   // Buildings and vehicles: rectangles that may be turned.
-  const B = world.boxes, margin = 0.7;
+  const B = world.boxes, margin = 0.65;
   for (let i = 0; i < B.length; i += 6) {
     const bx = B[i], bz = B[i + 1], hx = B[i + 2] + margin, hz = B[i + 3] + margin, s = B[i + 4], c = B[i + 5];
     const reach = Math.hypot(hx, hz) + TILE;
@@ -127,6 +127,11 @@ function buildNav() {
 export function blockTile(x, z) {
   const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
   if (tx >= 0 && tz >= 0 && tx < nav.w && tz < nav.h) nav.blocked[tz * nav.w + tx] = 1;
+}
+
+export function openTile(x, z) {
+  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+  if (tx >= 0 && tz >= 0 && tx < nav.w && tz < nav.h) nav.blocked[tz * nav.w + tx] = 0;
 }
 
 /* Work out which tiles can be walked to from the starting point. */
@@ -155,7 +160,7 @@ function tileReachable(tx, tz) {
 }
 
 /* The closest spot to (x, z) that can actually be walked to, or null. */
-export function nearestFree(x, z, maxTiles = 16) {
+export function nearestFree(x, z, maxTiles = 30) {
   const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
   let best = null, bestD = 1e9;
   for (let r = 0; r <= maxTiles; r++) {
@@ -390,7 +395,12 @@ export function buildScene(scene) {
   land.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   land.setAttribute('color', new THREE.BufferAttribute(col, 3));
   land.setIndex(new THREE.BufferAttribute(idx, 1));
-  scene.add(new THREE.Mesh(land, new THREE.MeshBasicMaterial({ vertexColors: true })));
+  // A small speckled picture, repeated across the land, breaks up the smooth
+  // colour so grass and dirt look grainy up close.
+  const uv = new Float32Array(vw * vh * 2);
+  for (let i = 0; i < vw * vh; i++) { uv[i * 2] = pos[i * 3] / 6; uv[i * 2 + 1] = pos[i * 3 + 2] / 6; }
+  land.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  scene.add(new THREE.Mesh(land, new THREE.MeshBasicMaterial({ vertexColors: true, map: grainTexture() })));
 
   // --- water: a flat square over every water cell
   const wp = [], wc = [];
@@ -418,11 +428,26 @@ export function buildScene(scene) {
   const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
   scene.add(new THREE.Mesh(water, waterMat));
 
-  // --- buildings, vehicles and the dam, exactly as modelled for the PS2 game
-  const props = new THREE.BufferGeometry();
-  props.setAttribute('position', new THREE.BufferAttribute(new Float32Array(world.meshPos), 3));
-  props.setAttribute('color', new THREE.BufferAttribute(new Float32Array(world.meshCol.map(v => v / 255)), 3));
-  scene.add(new THREE.Mesh(props, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  // --- buildings, vehicles and the dam, exactly as modelled for the PS2 game.
+  // Each building gets one mesh for its walls and one for its roof, so the
+  // roof can be lifted off when you walk inside (see interiors.js).
+  const groups = new Map();
+  for (let t = 0; t < world.meshTag.length; t++) {
+    const tag = world.meshTag[t];
+    if (!groups.has(tag)) groups.set(tag, { pos: [], col: [] });
+    const g = groups.get(tag);
+    for (let k = t * 9; k < t * 9 + 9; k++) { g.pos.push(world.meshPos[k]); g.col.push(world.meshCol[k] / 255); }
+  }
+  world.propMesh = world.props.map(() => ({ walls: null, roof: null }));
+  for (const [tag, g] of groups) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(g.pos), 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.col), 3));
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+    scene.add(mesh);
+    const prop = world.propMesh[tag >> 1];
+    if (prop) prop[tag & 1 ? 'roof' : 'walls'] = mesh;
+  }
 
   // --- trees: thousands of copies of five models
   const models = treeModels();
@@ -447,6 +472,32 @@ export function buildScene(scene) {
   scene.add(stumpMesh);
 
   return { waterMat };
+}
+
+/* Speckle for the ground: mostly near-white (so the land keeps its colour)
+ * with darker and lighter flecks and a few short blade strokes. */
+function grainTexture() {
+  const size = 128, c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#f6f6f6';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  for (let i = 0; i < 2600; i++) {
+    const v = 208 + Math.floor(rnd() * 47);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(rnd() * size, rnd() * size, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  for (let i = 0; i < 500; i++) {
+    const x = rnd() * size, y = rnd() * size, v = rnd() < 0.5 ? 190 : 255;
+    ctx.strokeStyle = `rgba(${v},${v},${v},0.55)`;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 3, y - 2 - rnd() * 3); ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
 }
 
 /* A small picture of the whole ranch for the corner map. */
