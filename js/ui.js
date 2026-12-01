@@ -138,6 +138,45 @@ export const UI = {
   closeShop() { $('shop').classList.add('hidden'); },
   shopOpen() { return !$('shop').classList.contains('hidden'); },
 
+  /* Drag an item to another backpack slot to rearrange. A press that
+   * doesn't move far is left alone, so it still counts as a click. */
+  startDrag(from, icon, down) {
+    let ghost = null;
+    const slotUnder = (e) => {
+      const over = document.elementFromPoint(e.clientX, e.clientY);
+      return over && over.closest('.slot');
+    };
+    const move = (e) => {
+      if (!ghost) {
+        if (Math.abs(e.clientX - down.clientX) + Math.abs(e.clientY - down.clientY) < 7) return;
+        ghost = el('div', 'drag-ghost', icon);
+        document.body.appendChild(ghost);
+        const src = document.querySelector('.slot[data-i="' + from + '"]');
+        if (src) src.classList.add('lifting');
+      }
+      ghost.style.left = e.clientX + 'px';
+      ghost.style.top = e.clientY + 'px';
+      for (const s of document.querySelectorAll('.slot.target')) s.classList.remove('target');
+      const slot = slotUnder(e);
+      if (slot) slot.classList.add('target');
+    };
+    const up = (e) => {
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', up);
+      removeEventListener('pointercancel', up);
+      if (!ghost) return;                                   // it was just a click
+      ghost.remove();
+      this.justDragged = true;
+      setTimeout(() => { this.justDragged = false; }, 0);    // only swallow the click that follows this drag
+      const slot = slotUnder(e);
+      if (slot && +slot.dataset.i !== from) this.game.moveItem(from, +slot.dataset.i);
+      else this.render();
+    };
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', up);
+    addEventListener('pointercancel', up);
+  },
+
   /* ------------------------------------------------------ side panels */
   render() {
     const g = this.game, s = g.state, body = $('tab-body');
@@ -149,17 +188,19 @@ export const UI = {
       const grid = el('div', 'slots');
       s.inv.forEach((slot, i) => {
         const d = el('div', 'slot');
+        d.dataset.i = i;
         if (slot) {
           const it = ITEMS[slot.id];
           d.innerHTML = it.icon + (slot.n > 1 ? `<span class="n">${slot.n}</span>` : '');
           d.title = it.name;
-          d.onclick = () => g.invClick(i);
+          d.onclick = () => { if (this.justDragged) { this.justDragged = false; return; } g.invClick(i); };
+          d.onpointerdown = (e) => { if (e.button === 0 && !e.ctrlKey) this.startDrag(i, it.icon, e); };
           d.oncontextmenu = (e) => { e.preventDefault(); g.invMenu(i, e.clientX, e.clientY); };
         }
         grid.appendChild(d);
       });
       body.appendChild(grid);
-      body.appendChild(el('div', 'small', '<br>Click to eat, wear or light. Right-click for more.'));
+      body.appendChild(el('div', 'small', '<br>Click to eat, wear or light. Right-click for more. Drag to rearrange.'));
     }
 
     if (this.tab === 'skills') {

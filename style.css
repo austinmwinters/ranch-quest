@@ -134,3 +134,10 @@ svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-s
 #run { display: flex; align-items: center; gap: 4px; padding: 3px 8px 3px 5px; font-size: 13px; background: var(--wood); color: var(--paper); border: 2px solid var(--edge); border-radius: 6px; }
 #run.on { background: var(--gold); color: var(--ink); }
 #run svg.icon { width: 22px; height: 22px; }
+
+/* dragging items between backpack slots */
+.slot { touch-action: none; }
+.slot.lifting svg.icon { opacity: 0.25; }
+.slot.target { border-color: var(--gold); background: #6a543c; }
+.drag-ghost { position: fixed; z-index: 60; pointer-events: none; transform: translate(-50%, -50%); }
+.drag-ghost svg.icon { width: 40px; height: 40px; filter: drop-shadow(0 3px 4px rgba(0,0,0,0.6)); }

@@ -885,6 +885,13 @@ function lightFire(logId) {
   startActivity('light', { x: place.x, z: place.z, log: logId });
 }
 
+/* Dragging in the backpack: put an item in another slot, swapping if it is taken. */
+function moveItem(from, to) {
+  const inv = state.inv;
+  [inv[from], inv[to]] = [inv[to], inv[from]];
+  refresh();
+}
+
 function invClick(i) {
   const s = state.inv[i]; if (!s) return;
   const it = ITEMS[s.id];
@@ -1210,7 +1217,7 @@ async function start() {
   scene.add(marker);
   marker.visible = false;
 
-  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator, toggleRun });
+  UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator, toggleRun, moveItem });
   refresh();
   resize();
   addEventListener('beforeunload', saveState);
