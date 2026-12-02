@@ -12,21 +12,60 @@
  *   furniture  [kind, x, z, turn in degrees, extra]
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { world, TILE, openTile } from './world.js';
+import { world, TILE, openTile, blockTile, ground } from './world.js';
 import { box } from './models.js';
 
 const WOOD = 0x8a6238, DARKWOOD = 0x5a3e26, WHITE = 0xeeeeea, STEEL = 0x9a9aa0, STONE = 0x827c74;
 
 const BUILDINGS = {
+  // The main house, from the floor plan the family drew over the aerial.
+  // Rooms are [centre x, centre z, half-x, half-z, name]. Every room has a
+  // wall all round it; `doors` are the gaps: [x, z, which way the wall runs,
+  // half-width, 'out' if it leads outdoors].
   house: {
-    enclosed: true, floor: 0xb08a5c,
-    rooms: [[0, 0, 12.4, 5.3], [12.2, 6.8, 4.6, 3.15]],
-    doors: [[5.2, -5.3, 'x', 0.9], [10.0, 4.5, 'x', 1.2]],          // glass door on the north side; opening into the wing
+    enclosed: true, floor: 0xb08a5c, plan: true,
+    rooms: [
+      [-10.75, -3.96, 1.65, 1.34, 'bathroom'], [-10.75, -1.585, 1.65, 1.035, 'bathroom'], [-9.9, 0.65, 2.5, 1.2, 'west bedroom'],
+      [-7.38, -3.575, 1.72, 1.725, 'bedroom'], [-7.38, -1.2, 1.72, 0.65, 'hall'],
+      [-1.935, -2.925, 3.725, 2.375, 'kitchen'], [3.295, -2.925, 1.505, 2.375, 'mudroom'], [8.6, -2.925, 3.8, 2.375, 'screened porch'],
+      [0.42, 2.375, 7.82, 2.925, 'living room'], [-8.18, 3.575, 0.78, 1.725, 'living room'],
+      [10.32, 2.375, 2.08, 2.925, 'east bedroom'], [10.32, 7.5, 2.08, 2.2, 'south bedroom'],
+      [13.335, 6.48, 0.935, 3.22, 'breezeway'], [15.535, 6.48, 1.265, 3.22, 'fishing office'],
+    ],
+    doors: [
+      [3.45, -5.3, 'x', 0.75, 'out'],                                // mudroom's glass door, north side
+      [10.5, -5.3, 'x', 0.6, 'out'],                                 // porch screen door (where it is on the wall is a guess)
+      [1.79, -3.4, 'z', 0.6], [4.8, -3.4, 'z', 0.6],                 // mudroom: kitchen one way, porch the other
+      [-2.0, -0.55, 'x', 0.7],                                       // kitchen to living room
+      [-9.1, -3.9, 'z', 0.55], [-8.6, -1.85, 'x', 0.5],              // north-west bedroom: its bathroom, and the hall
+      [-9.1, -1.2, 'z', 0.45], [-8.45, -0.55, 'x', 0.5],            // hall: second bathroom, west bedroom
+      [-6.5, -0.55, 'x', 0.8], [-7.4, 3.575, 'z', 1.6],            // hall and the west end open into the living room
+      [8.24, 2.9, 'z', 0.75],                                        // living room to east bedroom
+      [12.4, 1.4, 'z', 0.55, 'out'],                                 // east bedroom's outside door
+      [9.75, 5.3, 'x', 0.6],                                         // east bedroom to south bedroom
+      [13.5, 3.26, 'x', 0.45, 'out'], [13.5, 9.7, 'x', 0.45, 'out'],   // breezeway: screen doors north and south (south is the deck)
+      [15.5, 3.26, 'x', 0.45, 'out'],                                 // fishing office
+    ],
     furniture: [
-      ['fireplace', -11.5, 0.9, 90], ['rug', -8.6, 0.9, 90, 0x8a3a32], ['couch', -6.2, 0.9, -90, 0x4f6a8a], ['armchair', -8.6, -3.4, 0, 0x7a5a3a],
-      ['table', -0.5, 2.2, 0], ['counter', 0.5, -4.4, 0, 4.0], ['stove', -2.2, -4.4, 0], ['fridge', 11.5, -1.5, -90],
-      ['shelf', -4.6, -4.55, 0], ['rug', 5.2, -3.2, 0, 0x6a7a4a],
-      ['bed', 14.8, 7.6, 90, 0x3f5f92], ['dresser', 15.9, 4.6, 0], ['rug', 12.4, 6.8, 0, 0xb09a6a], ['chest', 8.9, 8.6, 0],
+      // 5: living room - piano, sofa, recliners, television, fireplace
+      ['fireplace', -2.0, 4.9, 180], ['couch', -2.0, 1.6, 0, 0x4f6a8a], ['armchair', -4.6, 2.6, 60, 0x7a5a3a], ['armchair', 0.6, 2.6, -60, 0x7a5a3a],
+      ['rug', -2.0, 3.2, 0, 0x8a3a32], ['tv', 4.6, 4.75, 180], ['piano', 6.9, 0.05, 0], ['shelf', -6.6, 4.9, 180],
+      // 8: kitchen
+      ['counter', -3.3, -4.9, 0, 3.6], ['stove', -0.9, -4.9, 0], ['fridge', 0.9, -4.85, 0], ['table', -2.4, -2.3, 0],
+      // 7: mudroom, 6: screened porch with the ping-pong table
+      ['bench', 2.2, -4.6, 90], ['rug', 3.45, -4.0, 90, 0x6a7a4a], ['pingpong', 8.3, -2.9, 0], ['chair', 11.6, -1.4, -90], ['chair', 11.6, -4.4, -90],
+      // bedrooms: 9 (one bed), the west bedroom (two), 4 (two), 3 (two)
+      ['bed', -6.4, -4.0, 0, 0x3f5f92], ['dresser', -8.3, -4.9, 0],
+      ['bed', -11.25, 0.05, 90, 0x8a3a32], ['bed', -9.0, 1.2, 90, 0x8a3a32],
+      ['bed', 9.0, 0.6, 0, 0x4a7a5a], ['bed', 11.6, 3.9, 0, 0x4a7a5a], ['dresser', 11.0, -0.3, 0],
+      ['bed', 9.0, 8.4, 0, 0x8a6a2a], ['bed', 11.6, 8.4, 0, 0x8a6a2a], ['chest', 10.3, 5.8, 0],
+      // bathrooms
+      ['tub', -11.7, -4.0, 0], ['toilet', -9.7, -4.8, 0], ['sink', -10.7, -3.0, 180],
+      ['toilet', -11.8, -1.6, 90], ['sink', -10.4, -2.3, 0],
+      // 2: breezeway - chairs you can carry out onto the deck
+      ['chair', 12.85, 5.0, 90], ['chair', 12.85, 6.4, 90], ['chair', 13.85, 7.8, -90],
+      // 1: Granddad's fishing office
+      ['desk', 16.2, 4.6, -90], ['chair', 15.4, 4.6, 90], ['rodrack', 16.45, 7.2, -90], ['tacklebox', 15.0, 8.9, 0], ['shelf', 14.75, 6.6, 90],
     ],
   },
   bunkhouse: {
@@ -69,6 +108,11 @@ const USES = {
   workbench: { name: 'Workbench', examine: 'Covered in tools, jars of screws and half-fixed things.' },
   tv: { name: 'Television', examine: "Tuned to the game. It's always tuned to the game." },
   chest: { name: 'Cedar chest', examine: 'Full of quilts.' },
+  piano: { name: 'Piano', examine: 'An upright piano, a little out of tune. Everybody has had a go at it.' },
+  pingpong: { name: 'Ping-pong table', examine: 'The net sags and one paddle has no rubber left. Games still get loud.' },
+  tacklebox: { name: "Granddad's tackle box", verb: 'Look through', tackle: true, examine: 'Three trays of hooks, sinkers, corks and lures, and a coffee can of worms beside it.' },
+  rodrack: { name: 'Rod rack', examine: 'A dozen rods and cane poles, every one with a story.' },
+  desk: { name: "Granddad's desk", examine: 'Fishing records, old photographs, and a map of the river with the good holes marked.' },
 };
 
 /* -------------------------------------------------------------- furniture
@@ -130,6 +174,34 @@ function furniture(kind, extra) {
     const m = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.9, 10), new THREE.MeshLambertMaterial({ color: 0x3a5a8a }));
     m.position.y = 0.45;
     add(m);
+  } else if (kind === 'piano') {
+    add(box(1.5, 1.2, 0.6, 0x3a2418, 0, 0.6, 0), box(1.4, 0.08, 0.3, 0x2a1a10, 0, 0.75, 0.42), box(1.3, 0.03, 0.2, 0xf2ede0, 0, 0.8, 0.44),
+        box(0.9, 0.42, 0.4, 0x4a3020, 0, 0.21, 1.0));                                      // the stool
+  } else if (kind === 'pingpong') {
+    add(box(2.74, 0.06, 1.52, 0x2f6a4a, 0, 0.76, 0), box(2.74, 0.065, 0.03, 0xf2ede0, 0, 0.762, 0), box(0.03, 0.16, 1.6, 0xe8e4d8, 0, 0.86, 0));
+    for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.07, 0.74, 0.07, 0x55555a, sx * 1.15, 0.37, sz * 0.6));
+    add(box(0.16, 0.02, 0.24, 0xb02a20, 0.9, 0.8, 0.4), box(0.16, 0.02, 0.24, 0x2a4a8a, -0.9, 0.8, -0.4));
+  } else if (kind === 'chair') {
+    add(box(0.5, 0.06, 0.5, 0x8a6238, 0, 0.44, 0), box(0.5, 0.5, 0.06, 0x8a6238, 0, 0.7, -0.22));
+    for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.05, 0.44, 0.05, DARKWOOD, sx * 0.21, 0.22, sz * 0.21));
+  } else if (kind === 'bench') {
+    add(box(1.3, 0.08, 0.4, WOOD, 0, 0.45, 0), box(0.08, 0.45, 0.36, DARKWOOD, 0.55, 0.22, 0), box(0.08, 0.45, 0.36, DARKWOOD, -0.55, 0.22, 0),
+        box(0.28, 0.3, 0.12, 0x4a3a2a, -0.3, 0.15, 0.3), box(0.28, 0.3, 0.12, 0x2a2a2e, 0.25, 0.15, 0.3));       // boots underneath
+  } else if (kind === 'desk') {
+    add(box(1.4, 0.07, 0.7, WOOD, 0, 0.75, 0), box(0.4, 0.7, 0.62, DARKWOOD, 0.48, 0.36, 0), box(0.06, 0.74, 0.62, DARKWOOD, -0.66, 0.37, 0),
+        box(0.4, 0.02, 0.3, 0xf2ede0, -0.2, 0.8, 0), box(0.12, 0.2, 0.12, 0x5a7a4a, 0.45, 0.89, -0.15));
+  } else if (kind === 'rodrack') {
+    add(box(1.6, 0.08, 0.14, DARKWOOD, 0, 0.3, 0), box(1.6, 0.08, 0.14, DARKWOOD, 0, 1.5, 0));
+    for (let k = 0; k < 6; k++) add(box(0.03, 1.9, 0.03, k % 2 ? 0xb9a26a : 0x3a3a3e, -0.65 + k * 0.26, 0.97, 0.06));
+  } else if (kind === 'tacklebox') {
+    add(box(0.9, 0.5, 0.5, 0x8a6238, 0, 0.25, 0), box(0.6, 0.26, 0.32, 0x3f6a4a, 0, 0.63, 0), box(0.62, 0.03, 0.34, 0x2f4f3a, 0, 0.77, 0),
+        box(0.2, 0.04, 0.03, 0x9a9aa0, 0, 0.8, 0), box(0.16, 0.2, 0.16, 0xb02a20, 0.62, 0.1, 0.1));              // the coffee can of worms
+  } else if (kind === 'toilet') {
+    add(box(0.4, 0.4, 0.5, WHITE, 0, 0.2, 0.05), box(0.42, 0.5, 0.18, WHITE, 0, 0.45, -0.25));
+  } else if (kind === 'tub') {
+    add(box(0.8, 0.55, 1.6, WHITE, 0, 0.275, 0), box(0.64, 0.06, 1.44, 0x9ec4d8, 0, 0.5, 0));
+  } else if (kind === 'sink') {
+    add(box(0.7, 0.8, 0.45, 0xd8d2c0, 0, 0.4, 0), box(0.4, 0.05, 0.3, WHITE, 0, 0.83, 0), box(0.6, 0.6, 0.04, 0xa8c4d0, 0, 1.4, -0.2));
   } else if (kind === 'boat') {            // flat-bottom boat on its trailer
     add(box(1.5, 0.1, 4.4, STEEL, 0, 0.42, 0), box(0.14, 0.62, 0.34, 0x26262a, 0.8, 0.31, -0.6), box(0.14, 0.62, 0.34, 0x26262a, -0.8, 0.31, -0.6),
         box(0.08, 0.08, 1.4, STEEL, 0, 0.42, 2.8),
@@ -166,6 +238,8 @@ export function setupInteriors(scene, game) {
     built.push(b);
     if (!def.enclosed) return;
 
+    if (def.plan) planRooms(p, def);
+    else {
     // Hollow the building out on the walking grid: floor inside, walls round
     // the edge, a gap at each door.
     for (const [rx, rz, hx, hz] of def.rooms) {
@@ -181,12 +255,23 @@ export function setupInteriors(scene, game) {
         }
       }
     }
+    }
 
     // floor and furniture
     const g = new THREE.Group();
-    g.position.set(p.x, p.y + 0.06, p.z);
+    // the floor sits just above the highest ground under any room, so grass never pokes through
+    let top = p.y;
+    for (const [rx, rz, hx, hz] of def.rooms) for (const [ax, az] of [[0, 0], [-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+      const w = place(p, rx + ax * hx, rz + az * hz);
+      top = Math.max(top, ground(w.x, w.z));
+    }
+    g.position.set(p.x, top + 0.06, p.z);
     g.rotation.y = p.yaw;
     for (const [rx, rz, hx, hz] of def.rooms) g.add(box(hx * 2 - 0.1, 0.04, hz * 2 - 0.1, def.floor, rx, 0, rz));
+    if (def.plan) for (const wall of planWalls(def)) {             // the walls between rooms, knee-high like the outside ones
+      const along = wall.x1 - wall.x0 > wall.z1 - wall.z0;
+      g.add(box(along ? wall.x1 - wall.x0 : 0.12, 1.1, along ? 0.12 : wall.z1 - wall.z0, 0xe6e2d8, (wall.x0 + wall.x1) / 2, 0.55, (wall.z0 + wall.z1) / 2));
+    }
     for (const [kind, x, z, turn, extra] of def.furniture) {
       const f = furniture(kind, extra);
       f.position.set(x, 0.03, z);
@@ -196,14 +281,58 @@ export function setupInteriors(scene, game) {
       if (!use) continue;
       const w = place(p, x, z);
       game.addEnt({
-        type: use.cook ? 'cook' : 'thing', prop: 'indoor', name: use.name, x: w.x, z: w.z, fixY: p.y + 0.1, indoor: index,
+        type: use.cook ? 'cook' : 'thing', prop: 'indoor', name: use.name, x: w.x, z: w.z, fixY: top + 0.1, indoor: index,
         r: 0.9, h: 1.2, reach: 2.6, examine: use.examine, flame: f.userData.flame,
-        use: use.rest ? { label: use.verb, fn: game.rest } : null,
+        use: use.rest ? { label: use.verb, fn: game.rest } : use.tackle ? { label: use.verb, fn: game.tackle } : null,
       });
     }
     scene.add(g);
     b.group = g;
   });
+}
+
+/* The pieces of wall round every room of a plan-style building, with the
+ * doorways cut out. Each piece is { x0, z0, x1, z1 } and runs along x or z. */
+function planWalls(def) {
+  const out = [];
+  for (const [rx, rz, hx, hz] of def.rooms) {
+    const edges = [[rx - hx, rz - hz, rx + hx, rz - hz], [rx - hx, rz + hz, rx + hx, rz + hz],
+                   [rx - hx, rz - hz, rx - hx, rz + hz], [rx + hx, rz - hz, rx + hx, rz + hz]];
+    for (const [x0, z0, x1, z1] of edges) {
+      const alongX = z0 === z1, a0 = alongX ? x0 : z0, a1 = alongX ? x1 : z1, fixed = alongX ? z0 : x0;
+      // doorways in this stretch of wall, as [from, to] along it
+      const gaps = def.doors.filter(([dx, dz, dir]) => (dir === 'x') === alongX && Math.abs((alongX ? dz : dx) - fixed) < 0.08)
+        .map(([dx, dz, dir, half]) => [(alongX ? dx : dz) - half, (alongX ? dx : dz) + half]).sort((p, q) => p[0] - q[0]);
+      let from = a0;
+      for (const [g0, g1] of gaps) {
+        if (g1 <= a0 || g0 >= a1) continue;
+        if (g0 > from + 0.05) out.push(alongX ? { x0: from, z0: fixed, x1: g0, z1: fixed } : { x0: fixed, z0: from, x1: fixed, z1: g0 });
+        from = Math.max(from, g1);
+      }
+      if (a1 > from + 0.05) out.push(alongX ? { x0: from, z0: fixed, x1: a1, z1: fixed } : { x0: fixed, z0: from, x1: fixed, z1: a1 });
+    }
+  }
+  return out;
+}
+
+/* Lay a plan-style building out on the walking grid: open every room, then
+ * close every square a wall passes through, then open the doorways. */
+function planRooms(p, def) {
+  for (const [rx, rz, hx, hz] of def.rooms)
+    for (let x = rx - hx + 0.05; x <= rx + hx; x += 0.25) for (let z = rz - hz + 0.05; z <= rz + hz; z += 0.25) { const w = place(p, x, z); openTile(w.x, w.z); }
+  for (const [rx, rz, hx, hz] of def.rooms) {
+    // (a wall lying right on the line between two squares closes both, so it can't leak)
+    for (let x = rx - hx; x <= rx + hx + 0.01; x += 0.2) for (const z of [rz - hz, rz + hz]) for (const k of [-0.06, 0.06]) { const w = place(p, x, z + k); blockTile(w.x, w.z); }
+    for (let z = rz - hz; z <= rz + hz + 0.01; z += 0.2) for (const x of [rx - hx, rx + hx]) for (const k of [-0.06, 0.06]) { const w = place(p, x + k, z); blockTile(w.x, w.z); }
+  }
+  for (const [dx, dz, dir, half, out] of def.doors) {
+    const reach = out ? 1.9 : 0.6;                                // outside doors also cut through the margin round the house
+    for (let along = -half + 0.15; along <= half - 0.15 + 0.001; along += 0.15)
+      for (let through = -reach; through <= reach + 0.001; through += 0.2) {
+        const w = dir === 'x' ? place(p, dx + along, dz + through) : place(p, dx + through, dz + along);
+        openTile(w.x, w.z);
+      }
+  }
 }
 
 /* Which building (if any) is this spot inside? */

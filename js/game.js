@@ -265,7 +265,7 @@ function dropLoot(id, n, x, z) {
 
 /* --------------------------------------------------------- populate */
 const NPCS = [
-  { id: 'granddad', name: 'Granddad', x: 571, z: 423 + NORTH, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
+  { id: 'granddad', name: 'Granddad', x: 569.5, z: 424.5 + NORTH, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
     chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
   { id: 'adam', name: 'Adam', x: 477, z: 417 + NORTH, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
     chat: "Need tools? I keep spares, and I'll buy fish, logs, hides, about anything.", examine: 'The ranch hand. He keeps the whole place running.' },
@@ -311,7 +311,7 @@ const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 
 let indoors = -1;                          // which building the player is inside (-1 = outdoors)
 
 function populate() {
-  setupInteriors(scene, { addEnt, rest });  // rooms, doors and furniture (changes where you can walk)
+  setupInteriors(scene, { addEnt, rest, tackle: tackleBox });  // rooms, doors and furniture (changes where you can walk)
   blockTile(589, 424 + NORTH);             // the smoker is solid
   computeReach(START.x, START.z);          // work out where it is possible to walk
 
@@ -593,6 +593,19 @@ function shootHoop() {
 }
 
 /* Sleeping in a bed: back to full health and energy. */
+/* Granddad's tackle box in the fishing office: help yourself, within reason. */
+let tackleNext = 0;
+function tackleBox() {
+  if (time < tackleNext) return UI.log('You have already been through it. Leave some for Granddad.');
+  tackleNext = time + 240;
+  give('worms', 8);
+  const lure = countItem('spinner') === 0;
+  if (lure) give('spinner', 1);
+  if (!state.tackle) state.tackle = 'worms';
+  UI.log(`You take a handful of worms from the coffee can${lure ? ' and a spinner from the top tray' : ''}.`, 'good');
+  refresh();
+}
+
 function rest() {
   state.hp = maxHp(); state.energy = 100;
   UI.log('You lie down for a while and wake up rested.', 'good');
