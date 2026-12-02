@@ -73,16 +73,20 @@ export function waterLevel(x, z) {
   return zone >= 10 ? world.waterLevels[zone - 10] : -1000;
 }
 
-export function onDam(x, z, extra) {
-  const d = world.dam, dx = x - d.x, dz = z - d.z;
+function onDeck(d, x, z, extra) {
+  const dx = x - d.x, dz = z - d.z;
   const lx = dx * d.cos - dz * d.sin, lz = dx * d.sin + dz * d.cos;
   return Math.abs(lx) <= d.halfLen && Math.abs(lz) <= d.halfWidth + extra;
 }
+export function onDam(x, z, extra) { return onDeck(world.dam, x, z, extra); }
+/* The low-water bridge: a deck you walk across with the river underneath. */
+export function onBridge(x, z, extra) { return onDeck(world.bridge, x, z, extra); }
 
 /* Height a person stands at: the ground, or the top of the dam. */
 export function standY(x, z) {
   const g = ground(x, z);
   if (onDam(x, z, 0.9) && world.dam.top > g) return world.dam.top;
+  if (onBridge(x, z, 0.3) && world.bridge.top > g) return world.bridge.top;
   return g;
 }
 
@@ -97,7 +101,7 @@ function buildNav() {
       const x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
       let b = 0;
       if (x < 6 || z < 6 || x > world.sizeX - 6 || z > world.sizeZ - 6) b = 1;   // map edge
-      else if (onDam(x, z, 0.9)) b = 0;                                          // the dam is a bridge
+      else if (onDam(x, z, 0.9) || onBridge(x, z, -0.4)) b = 0;                  // you can walk across the dam and the bridge
       else if (waterLevel(x, z) - ground(x, z) > 0.12) b = 1;                    // water: no swimming
       blocked[tz * w + tx] = b;
     }

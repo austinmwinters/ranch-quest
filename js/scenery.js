@@ -7,7 +7,7 @@
  * the same on every visit.
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { world, ground, zoneAt, waterLevel, tileFree, tint, merge, onDam } from './world.js';
+import { world, ground, zoneAt, waterLevel, tileFree, tint, merge, onDam, onBridge } from './world.js';
 
 let seed = 12345;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -39,7 +39,7 @@ function scatter(scene, geometry, material, items) {
   const pos = new THREE.Vector3(), scl = new THREE.Vector3(), white = new THREE.Color(1, 1, 1);
   const squares = new Map();
   for (const it of items) {
-    if (onDam(it.x, it.z, 1.5)) continue;                 // nothing grows on the concrete dam
+    if (onDam(it.x, it.z, 1.5) || onBridge(it.x, it.z, 1.0)) continue;   // nothing grows on the concrete dam or the bridge
     const key = Math.floor(it.x / 160) + ':' + Math.floor(it.z / 160);
     if (!squares.has(key)) squares.set(key, []);
     squares.get(key).push(it);
