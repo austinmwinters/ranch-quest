@@ -177,6 +177,13 @@ export const ICONS = {
   spinning_rod: rod(true),
   pickaxe: pickaxe(),
   matches: matches(),
+  worms: svg(`<path d="M5 23 C8 14, 12 26, 16 17 S24 20, 27 10" fill="none" stroke="${INK}" stroke-width="6.5" stroke-linecap="round"/>` +
+             `<path d="M5 23 C8 14, 12 26, 16 17 S24 20, 27 10" fill="none" stroke="#c0605a" stroke-width="4" stroke-linecap="round"/>` +
+             `<path d="M13.2 20.5 l1.6 -2.6" stroke="#e39a8e" stroke-width="3.2" stroke-linecap="round"/><circle cx="26.4" cy="11.2" r="0.8" fill="${INK}"/>`),
+  spinner: svg(`<path d="M6 5 L16 15" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><circle cx="6" cy="5" r="1.8" fill="none" ${S}/>` +
+               `<path d="M11 13 C8 18, 12 25, 18 23 C22 21, 20 14, 15 11 Z" fill="#d9dde2" ${S}/><path d="M12.5 15 C11 18, 13 21.5, 16.5 21" fill="none" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/>` +
+               `<circle cx="17.5" cy="16.5" r="2.2" fill="#d8402e" ${S}/>` +
+               `<path d="M19 18 L24 23 C28 26, 28 30, 24 29 C22 28.5, 22 26.5, 23.5 26" fill="none" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`),
 
   knife: blade({ len: 16, width: 1.7, grip: '#7a2c22' }),
   machete: blade({ len: 26, width: 2.4 }),

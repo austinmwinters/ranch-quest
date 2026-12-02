@@ -9,12 +9,12 @@
  *   game.js    (this file) everything that happens when you click
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, findPath, nearestFree,
+import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zoneAt, onDam, onBridge, findPath, nearestFree,
          tileFree, computeReach, blockTile, openTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
-import { ITEMS, SKILLS, COOKING, FISH, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
@@ -276,12 +276,6 @@ const NPCS = [
 ];
 const DOGS = [['Yellow dog', 0xd9b36a, 348, 256], ['Black dog', 0x2a2a2e, 296, 248], ['Brown dog', 0x7a5236, 153, 118],
               ['Spotted dog', 0xd8d2c4, 640, 316], ['Old hound', 0xa06a3c, 436, 150]];
-const SPOTS = [  // centre x, z, search radius, how many, fish, label
-  [625, 330, 34, 3, ['bluegill', 'bass'], 'mark'], [470, 40, 46, 3, ['bluegill', 'bass'], '5acre'],
-  [355, 48, 28, 2, ['bluegill', 'perch'], 'noname'], [118, 128, 26, 2, ['perch', 'catfish', 'gar'], 'landing'],
-  [385, 335, 34, 2, ['perch', 'catfish', 'gar'], 'pool'],
-  [941, 1003, 40, 2, ['catfish', 'gar', 'bass'], 'bend'], [945, 500, 40, 2, ['perch', 'catfish'], 'east'],
-];
 const ROCKS = [[388, 302, 'stone'], [396, 298, 'stone'], [352, 306, 'stone'], [124, 140, 'stone'],
                [925, -150, 'iron_ore', 'metres'], [985, -95, 'iron_ore', 'metres'], [940, -70, 'iron_ore', 'metres'], [990, -160, 'iron_ore', 'metres']];   // up on the overlook
 const SPAWNS = [ // kind, centre x, z, radius, how many
@@ -308,7 +302,6 @@ const SPAWNS = [ // kind, centre x, z, radius, how many
 ];
 // turn the pixel positions above into metres (entries marked 'metres' already are)
 for (const d of DOGS) { d[2] *= PX; d[3] = d[3] * PX + NORTH; }
-for (const s of SPOTS) { s[0] *= PX; s[1] = s[1] * PX + NORTH; s[2] *= PX; }
 for (const r of ROCKS) { if (r[3] !== 'metres') { r[0] *= PX; r[1] *= PX; } r[1] += NORTH; }
 for (const s of SPAWNS) { if (s[5] !== 'metres') { s[1] *= PX; s[2] *= PX; s[3] *= PX; } s[2] += NORTH; }
 const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 1.2], copperhead: [0.7, 0.4], cottonmouth: [0.7, 0.4],
@@ -349,27 +342,70 @@ function populate() {
     }
   }
 
-  // fishing spots: deep water right beside somewhere you can stand
-  for (const [cx, cz, radius, count, fish, tag] of SPOTS) {
-    const found = [];
-    const t0x = Math.floor((cx - radius) / TILE), t0z = Math.floor((cz - radius) / TILE), span = Math.ceil(radius * 2 / TILE);
-    const order = [...Array(span * span).keys()].sort((a, b) => seeded(a + cx) - seeded(b + cx));
-    for (const k of order) {
-      if (found.length >= count) break;
-      const tx = t0x + k % span, tz = t0z + Math.floor(k / span), x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
-      if (Math.hypot(x - cx, z - cz) > radius || waterLevel(x, z) - ground(x, z) < 0.3) continue;
-      let shore = false;
-      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {       // within 3 m of somewhere to stand
-        const i = (tz + dz) * nav.w + tx + dx;
-        if (nav.reach[i] && dx * dx + dz * dz <= 9) shore = true;
-      }
-      if (!shore || found.some(f => Math.hypot(f.x - x, f.z - z) < Math.max(10, radius * 0.4))) continue;
-      if (!findPath(START.x, START.z, x, z, 3.8)) continue;                     // make sure you can really walk to it
-      found.push({ x, z });
-      addEnt({ type: 'fish', name: 'Fishing spot', x, z, onWater: true, fish, tag, r: 1.5, h: 0.4, reach: 3.8,
-               model: M.makeFishingSpot(), examine: 'Something is rising here: ' + fish.join(' and ') + '.' });
+  // Fishing spots, found all along the rivers and round every pond. What kind
+  // of water each one is comes from the place itself:
+  //   deep hole      = deep water well out from the bank (you cast further)
+  //   shady bank     = by the bank with a tree overhanging
+  //   weedy shallows = by the bank in the open
+  const treeGrid = new Map();
+  for (const t of world.treeList) {
+    const key = Math.floor(t.x / 8) + ':' + Math.floor(t.z / 8);
+    if (!treeGrid.has(key)) treeGrid.set(key, []);
+    treeGrid.get(key).push(t);
+  }
+  const shaded = (x, z) => {
+    const gx = Math.floor(x / 8), gz = Math.floor(z / 8);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+      for (const t of treeGrid.get((gx + a) + ':' + (gz + b)) || []) if (t.height > 7 && Math.hypot(t.x - x, t.z - z) < 7.5) return true;
+    return false;
+  };
+  const standNear = (x, z, r) => {                           // is there ground you can walk to within r metres?
+    const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE), n = Math.ceil(r / TILE);
+    for (let dz = -n; dz <= n; dz++) for (let dx = -n; dx <= n; dx++)
+      if (dx * dx + dz * dz <= (r / TILE) ** 2 && nav.reach[(tz + dz) * nav.w + tx + dx]) return true;
+    return false;
+  };
+  const found = [];
+  for (let gz = 12; gz < world.sizeZ - 12; gz += 5) {
+    for (let gx = 12; gx < world.sizeX - 12; gx += 5) {
+      const x = gx + (seeded(gx * 7.1 + gz) - 0.5) * 4, z = gz + (seeded(gx + gz * 3.3) - 0.5) * 4;
+      const depth = waterLevel(x, z) - ground(x, z);
+      if (depth < 0.3 || onDam(x, z, 3) || onBridge(x, z, 3)) continue;
+      let kind = null;
+      if (depth >= 0.8 && !standNear(x, z, 5) && standNear(x, z, WATERS.deep.cast - 1.2)) kind = 'deep';
+      else if (standNear(x, z, WATERS.shade.cast - 1.2)) kind = shaded(x, z) ? 'shade' : 'shallows';
+      if (kind) found.push({ x, z, kind, order: seeded(gx * 1.37 + gz * 9.1) });
     }
   }
+  found.sort((a, b) => a.order - b.order);
+  const kept = [];
+  for (const f of found) {
+    if (kept.some(k => Math.hypot(k.x - f.x, k.z - f.z) < (k.kind === f.kind ? 46 : 20))) continue;
+    kept.push(f);
+    const W = WATERS[f.kind], pond = zoneAt(f.x, f.z) >= 10 + world.firstPond;
+    addEnt({ type: 'fish', kind: f.kind, pond, name: W.name, x: f.x, z: f.z, onWater: true, r: 1.6, h: 0.4, reach: W.cast,
+             tag: Math.hypot(f.x - PLACES[3][1], f.z - PLACES[3][2]) < 70 ? 'mark' : '',
+             model: M.makeFishingSpot(), examine: W.examine });
+  }
+
+  // the worm bed behind the old barn: free bait for anyone who will dig
+  const barn = world.props.find(p => p.type === 'barn');
+  if (barn) {
+    const bed = new THREE.Group();
+    bed.add(M.box(2.4, 0.3, 1.4, 0x6a4a2c, 0, 0.15, 0), M.box(2.2, 0.08, 1.2, 0x2e2118, 0, 0.3, 0), M.box(0.5, 0.06, 0.3, 0x3a2a1e, 0.4, 0.36, 0.1));
+    const e = { type: 'thing', name: 'Worm bed', x: barn.x - 9, z: barn.z - 15, r: 1.5, h: 0.8, reach: 2.8, model: bed, emptyUntil: 0,
+                examine: 'A box of black dirt and kitchen scraps, crawling with red worms.' };
+    e.use = { label: 'Dig for worms in the', fn: () => {
+      if (time < e.emptyUntil) return UI.log('You have just turned it all over. Give the worms a minute.');
+      const n = 4 + Math.floor(rand() * 4);
+      give('worms', n); e.emptyUntil = time + 45;
+      if (!state.tackle) state.tackle = 'worms';
+      UI.log(`You turn over the dirt and pick out ${n} worms.`, 'good'); refresh();
+    } };
+    const p = spot(e.x, e.z); e.x = p.x; e.z = p.z;
+    addEnt(e);
+  }
+
   // rocks to mine
   ROCKS.forEach(([x, z, ore]) => {
     const p = spot(x, z);
@@ -529,7 +565,7 @@ function optionsFor(t) {
     opts.push({ label: `Pet ${name}`, fn: () => approach(t, t.reach, () => UI.log(`You scratch the ${t.name.toLowerCase()} behind the ears. Its tail thumps.`)) });
     examine(t.examine);
   } else if (t.type === 'fish') {
-    opts.push({ label: `Fish at ${name}`, fn: () => approach(t, t.reach, () => startActivity('fish', t)) });
+    opts.push({ label: `Cast your line at ${name}`, fn: () => approach(t, t.reach, () => startActivity('fish', t)) });
     examine(t.examine);
   } else if (t.type === 'rock') {
     opts.push({ label: `Mine ${name}`, fn: () => approach(t, t.reach, () => startActivity('mine', t)) });
@@ -737,7 +773,16 @@ function startActivity(type, target) {
     UI.log(target.kind === 3 ? 'You look for pecans under the tree.' : 'You reach carefully into the thorns.');
   } else if (type === 'fish') {
     if (toolBonus('rod') < 0) return UI.log('You need a fishing pole.', 'bad');
-    UI.log('You cast your line.');
+    if (!state.tackle || !countItem(state.tackle)) {
+      state.tackle = null;
+      return UI.log(countItem('worms') + countItem('spinner') > 0
+        ? 'Your hook is bare. Click the worms or a lure in your backpack to put one on.'
+        : 'Your hook is bare and you have nothing to put on it. Dig worms at the worm bed behind the old barn, or buy worms or a lure from Adam.', 'bad');
+    }
+    if (freeSlots() === 0) return UI.log('Your backpack is full.', 'bad');
+    // one cast per click; the wait gets shorter as you get better at it
+    a.timer = (4 + rand() * 5) * (1 - Math.min(0.55, level('Fishing') * 0.012)) * (1 - 0.5 * Math.max(0, toolBonus('rod')));
+    UI.log(state.tackle === 'worms' ? 'You thread on a worm and swing it out.' : 'You flick the spinner out and work it back.');
   } else if (type === 'mine') {
     if (toolBonus('pick') < 0) return UI.log('You need a pickaxe. Adam sells them, over at his house.', 'bad');
     if (target.ore === 'iron_ore' && level('Mining') < 10) return UI.log('You need Mining level 10 for iron.', 'bad');
@@ -752,6 +797,49 @@ function startActivity(type, target) {
     a.timer = 0.9;
   }
   player.activity = a;
+}
+
+/* What comes of one cast. Three things decide it: the water you are fishing
+ * (which fish live there), what is on your hook (which of them want it), and
+ * your Fishing level (more bites, bigger fish, fewer that get away). */
+function reelIn(spotEnt) {
+  const lv = level('Fishing'), rod = Math.max(0, toolBonus('rod')), tk = state.tackle, W = WATERS[spotEnt.kind], bait = !!ITEMS[tk].bait;
+  const lose = () => { removeItem(tk); if (!countItem(tk)) state.tackle = null; };
+  const say = (list) => list[Math.floor(rand() * list.length)];
+
+  // which fish might take it, and how likely each is
+  const odds = []; let total = 0;
+  for (const [f, common] of Object.entries(W.fish)) {
+    if ((f === 'gar' && spotEnt.pond) || FISH[f].level > lv) continue;       // no gar in the ponds; big fish need skill
+    const w = common * (TACKLE[tk][f] || 0.2) * (1 + (lv - FISH[f].level) * 0.02 * FISH[f].level / 10);
+    odds.push([f, w]); total += w;
+  }
+  // how good a match the hook is for this water: the wrong bait in the wrong place gets few bites
+  const fit = total / Object.entries(W.fish).reduce((n, [f, c]) => n + (FISH[f].level <= lv && !(f === 'gar' && spotEnt.pond) ? c : 0), 0.001);
+  const bite = total > 0 && rand() < clamp((0.34 + lv * 0.007 + rod * 0.5) * clamp(0.55 + fit * 0.35, 0.6, 1.35), 0.15, 0.92);
+  if (!bite) {
+    if (bait && rand() < 0.3) { lose(); return UI.log('You reel in a bare hook. Something stole your worm.'); }
+    if (!bait && rand() < W.snag) { lose(); return UI.log('The lure hangs up on something down there. The line snaps and it is gone.', 'bad'); }
+    return UI.log(say(['Nothing bites.', 'Not a nibble.', 'The cork never moves.', 'You reel in. Nothing.']));
+  }
+  let pick = rand() * total, kind = odds[0][0];
+  for (const [f, w] of odds) { if ((pick -= w) <= 0) { kind = f; break; } }
+  const F = FISH[kind], what = ITEMS[F.item].name.toLowerCase().replace('raw ', '');
+
+  // hooked: does it stay on?
+  if (rand() > clamp(0.62 + (lv - F.level) * 0.02 + rod * 0.5, 0.35, 0.97)) {
+    const gone = bait && rand() < 0.8;
+    if (gone) lose();
+    return UI.log(`Something heavy takes it, fights, and throws the hook.${gone ? ' Your worm went with it.' : ''}`);
+  }
+  let n = 1;
+  if ((kind === 'bluegill' || kind === 'perch') && rand() < Math.min(0.25, lv * 0.006) && freeSlots() > 1) n = 2;   // a good hand lands them two at a time
+  addItem(F.item, n); addXp('Fishing', F.xp * n);
+  const gone = bait && rand() < 0.85;
+  if (gone) lose();
+  UI.log((n === 2 ? `You catch two ${what}, one after the other.` : `You catch ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what}.`) +
+         (gone ? (countItem(tk) ? ' The worm is gone; you thread on another.' : ' That was your last worm.') : ''), 'good');
+  if (spotEnt.tag === 'mark' && state.quests.mark === 1) for (let i = 0; i < n; i++) bump('markFish', 10, "That makes ten. Mark will want to hear about it.");
 }
 
 function updateActivity(dt) {
@@ -790,13 +878,8 @@ function updateActivity(dt) {
     UI.log(`You gather ${n} ${ITEMS[def.item].name.toLowerCase()}.`);
     if (rand() < 0.22) { t.emptyUntil = time + 45; stop('That one is picked clean for now.'); }
   } else if (a.type === 'fish') {
-    const can = t.fish.filter(f => FISH[f].level <= level('Fishing'));
-    const f = FISH[can[Math.floor(rand() * can.length)]];
-    if (full(f.item)) return stop('Your backpack is full.', 'bad');
-    if (!roll('Fishing', f.level, toolBonus('rod'))) return;
-    addItem(f.item); addXp('Fishing', f.xp);
-    UI.log(`You catch a ${ITEMS[f.item].name.toLowerCase().replace('raw ', '')}.`);
-    if (t.tag === 'mark' && state.quests.mark === 1) bump('markFish', 10, "That makes ten. Mark will want to hear about it.");
+    reelIn(t);
+    return stop();                                           // every cast is its own click
   } else if (a.type === 'mine') {
     if (full(t.ore)) return stop('Your backpack is full.', 'bad');
     if (!roll('Mining', t.ore === 'stone' ? 1 : 10, toolBonus('pick'))) return;
@@ -988,7 +1071,7 @@ function sell(i, all) {
 function buy(id, price) {
   if (countItem('coins') < price) return UI.log(`You need ${price} coins for that.`, 'bad');
   if (freeSlots() === 0) return UI.log('Your backpack is full.', 'bad');
-  removeItem('coins', price); addItem(id);
+  removeItem('coins', price); addItem(id, ITEMS[id].lot || 1);
   UI.log(`You buy the ${ITEMS[id].name.toLowerCase()}.`, 'good');
   refresh();
 }
@@ -1025,6 +1108,7 @@ function invClick(i) {
   else if (it.heal) eat(i);
   else if (it.equip) equip(i);
   else if (it.burn) lightFire(s.id);
+  else if (it.bait || it.lure) { state.tackle = s.id; UI.log(it.bait ? 'You put a worm on your hook.' : 'You tie the spinner on your line.'); }
   else UI.log(it.examine);
   refresh();
 }
@@ -1151,9 +1235,9 @@ function talkTo(npc) {
   // Granddad hands over a starting kit the first time.
   if (npc.id === 'granddad' && !state.kit) {
     state.kit = true;
-    give('hatchet'); give('cane_pole'); give('matches'); state.gear.weapon = 'knife';
+    give('hatchet'); give('cane_pole'); give('matches'); give('worms', 12); give('spinner', 1); state.tackle = 'worms'; state.gear.weapon = 'knife';
     refresh();
-    return UI.dialog(npc.name, `There you are, ${state.look ? state.look.name : 'kid'}! Glad you came out to the ranch. Here: my old hatchet, a cane pole and a box of matches, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.`,
+    return UI.dialog(npc.name, `There you are, ${state.look ? state.look.name : 'kid'}! Glad you came out to the ranch. Here: my old hatchet, a cane pole with a can of worms and a spinner, a box of matches, and keep this pocket knife on your belt. That's all anybody needs out here.\n\nClick things to use them. Right-click to see everything you can do.`,
       [{ label: 'Thanks, Granddad. What needs doing?', fn: () => talkTo(npc) }, { label: "I'll have a look around." }]);
   }
   const mine = questsOf(npc.id);
@@ -1362,7 +1446,7 @@ async function start() {
   else UI.log(`Welcome back to the ranch, ${state.look.name}.`, 'quest');
 
   // handy for testing from the browser console
-  window.game = { state, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav,
+  window.game = { get state() { return state; }, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav, reelIn,
                   tp(x, z) { stopAll(); player.x = x; player.z = z; player.y = standY(x, z); } };
   requestAnimationFrame(frame);
 }

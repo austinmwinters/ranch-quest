@@ -47,6 +47,8 @@ export const ITEMS = {
   boots:        { name: 'Snake boots', icon: '🥾', value: 150, equip: ['feet', 0, 0, 4], examine: 'Tall boots for tall grass.' },
   jacket:       { name: 'Canvas jacket', icon: '🧥', value: 350, equip: ['body', 0, 0, 7], examine: 'Tough as a feed sack.' },
 
+  worms:        { name: 'Worms', icon: '🪱', stack: true, value: 1, lot: 6, bait: true, examine: "Red wigglers. Catfish and bluegill can't leave them alone, but they come off the hook easily." },
+  spinner:      { name: 'Spinner lure', icon: '✨', stack: true, value: 10, lure: true, examine: 'A flashing spinner. Bass and perch chase it. It lasts until you snag it on something.' },
   matches:      { name: 'Box of matches', icon: '🧨', value: 4, tool: ['fire', 0], examine: 'Strike-anywhere kitchen matches.' },
   oak_log:      { name: 'Oak log', icon: '🪵', value: 6, burn: [1, 30, 90], examine: 'Good firewood. Burns slow and steady.' },
   cedar_log:    { name: 'Cedar log', icon: '🪵', value: 12, burn: [5, 50, 120], examine: 'Smells wonderful on a fire.' },
@@ -104,6 +106,23 @@ export const FISH = {
   gar:      { level: 30, xp: 130, item: 'raw_gar' },
 };
 
+/* Where you fish matters. Every fishing spot is one of these kinds of water.
+ * `fish` is how common each fish is there (bigger = more of them), `cast` is
+ * how far out it is (metres), `snag` is the chance a lure hangs up and is lost. */
+export const WATERS = {
+  deep:     { name: 'Deep hole', cast: 9.5, snag: 0.07, fish: { catfish: 5, gar: 2, bass: 1, bluegill: 1, perch: 1 },
+              examine: 'Dark, slow water with no bottom in sight. Catfish lie in holes like this.' },
+  shade:    { name: 'Shady bank', cast: 4.2, snag: 0.05, fish: { bass: 5, bluegill: 3, perch: 2, catfish: 0.5 },
+              examine: 'Shade under the trees, where bugs drop in. Bass like to wait in places like this.' },
+  shallows: { name: 'Weedy shallows', cast: 4.2, snag: 0.03, fish: { bluegill: 5, perch: 4, bass: 1.5 },
+              examine: 'Warm, shallow water over weeds. Thick with panfish.' },
+};
+/* What is on your hook matters too: how keen each fish is on it (1 = normal). */
+export const TACKLE = {
+  worms:   { catfish: 3, bluegill: 1.5, perch: 0.8, gar: 0.6, bass: 0.35 },
+  spinner: { bass: 3, perch: 1.8, gar: 1.2, bluegill: 0.6, catfish: 0.15 },
+};
+
 /* Trees, by kind number (see world.js). */
 export const TREES = [
   { name: 'Pine tree', skill: 'Woodcutting', verb: 'Chop down', level: 10, xp: 45, item: 'pine_log', examine: 'A tall shortleaf pine.' },
@@ -155,7 +174,7 @@ export const MOBS = {
 
 /* What Adam the ranch hand sells: item and price. */
 export const SHOP = [
-  ['matches', 8], ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
+  ['matches', 8], ['worms', 6], ['spinner', 30], ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
   ['machete', 260], ['bush_hook', 1000],
   ['straw_hat', 45], ['gloves', 60], ['boots', 220], ['jacket', 520],
 ];

@@ -207,6 +207,8 @@ export const UI = {
         grid.appendChild(d);
       });
       body.appendChild(grid);
+      const rig = s.tackle && ITEMS[s.tackle] && s.inv.some(v => v && v.id === s.tackle) ? ITEMS[s.tackle].name : 'nothing';
+      body.appendChild(el('div', 'small', `<br>On your fishing line: <b>${rig}</b>. Click worms or a lure to change it.`));
       body.appendChild(el('div', 'small', '<br>Click to eat, wear or light. Right-click for more. Drag to rearrange.'));
     }
 
@@ -260,6 +262,7 @@ export const UI = {
       body.appendChild(el('div', 'small', [
         '<b>Click</b> the ground to walk there.',
         '<b>Click</b> a tree, fishing spot, person or creature to do the obvious thing.',
+        '<b>Fishing:</b> click worms or a lure in your backpack to put it on your line, then click a fishing spot for each cast. Worms suit catfish and bluegill; a lure suits bass and perch. Deep holes, shady banks and shallows each hold different fish.',
         '<b>Right-click</b> (two-finger click) anything for all the choices.',
         '<b>Arrow keys</b> or A / D turn the camera, W / S tilt it.',
         '<b>Scroll</b> to zoom. Drag with the right button to turn.',
