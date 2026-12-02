@@ -26,7 +26,7 @@ const BUILDINGS = {
     enclosed: true, floor: 0xb08a5c, plan: true,
     rooms: [
       [-10.75, -3.96, 1.65, 1.34, 'bathroom'], [-10.75, -1.585, 1.65, 1.035, 'bathroom'], [-9.9, 0.65, 2.5, 1.2, 'west bedroom'],
-      [-7.38, -3.575, 1.72, 1.725, 'bedroom'], [-7.38, -1.2, 1.72, 0.65, 'hall'],
+      [-7.38, -3.575, 1.72, 1.725, 'bedroom', 0xa08a66], [-7.38, -1.2, 1.72, 0.65, 'hall'],
       [-1.935, -2.925, 3.725, 2.375, 'kitchen'], [3.295, -2.925, 1.505, 2.375, 'mudroom'], [8.6, -2.925, 3.8, 2.375, 'screened porch'],
       [0.42, 2.375, 7.82, 2.925, 'living room'], [-8.18, 3.575, 0.78, 1.725, 'living room'],
       [10.32, 2.375, 2.08, 2.925, 'east bedroom'], [10.32, 7.5, 2.08, 2.2, 'south bedroom'],
@@ -55,7 +55,9 @@ const BUILDINGS = {
       // 7: mudroom, 6: screened porch with the ping-pong table
       ['bench', 2.2, -4.6, 90], ['rug', 3.45, -4.0, 90, 0x6a7a4a], ['pingpong', 8.3, -2.9, 0], ['chair', 11.6, -1.4, -90], ['chair', 11.6, -4.4, -90],
       // bedrooms: 9 (one bed), the west bedroom (two), 4 (two), 3 (two)
-      ['bed', -6.4, -4.0, 0, 0x3f5f92], ['dresser', -8.3, -4.9, 0],
+      // 9, from the photo looking south: a double bed with its headboard on the south wall, a plaid blanket and
+      // the black granny-square afghan, a nightstand and lamp each side, tan carpet
+      ['quiltbed', -7.2, -3.0, 180], ['nightstand', -8.45, -2.25, 180, 'tall'], ['nightstand', -6.1, -2.25, 180],
       ['bed', -11.25, 0.05, 90, 0x8a3a32], ['bed', -9.0, 1.2, 90, 0x8a3a32],
       ['bed', 9.0, 0.6, 0, 0x4a7a5a], ['bed', 11.6, 3.9, 0, 0x4a7a5a], ['dresser', 11.0, -0.3, 0],
       ['bed', 9.0, 8.4, 0, 0x8a6a2a], ['bed', 11.6, 8.4, 0, 0x8a6a2a], ['chest', 10.3, 5.8, 0],
@@ -102,6 +104,7 @@ const BUILDINGS = {
 const USES = {
   stove: { name: 'Kitchen stove', cook: true, examine: 'A gas range. Always something on it.' },
   bed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'Quilt-covered and inviting.' },
+  quiltbed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'A wooden bed with turned posts, a plaid blanket, and a granny-square afghan somebody crocheted a long time ago.' },
   bunk: { name: 'Bunk bed', verb: 'Rest on', rest: true, examine: 'Every kid on the ranch has fallen out of the top bunk.' },
   fireplace: { name: 'Fireplace', examine: 'River stone, laid by hand.' },
   boat: { name: 'Flat-bottom boat', examine: 'An aluminium jon boat on its trailer.' },
@@ -123,6 +126,23 @@ function furniture(kind, extra) {
   if (kind === 'bed') {
     add(box(1.1, 0.3, 2.1, DARKWOOD, 0, 0.15, 0), box(1.0, 0.2, 2.0, WHITE, 0, 0.4, 0), box(1.02, 0.08, 1.35, extra || 0x3f5f92, 0, 0.53, 0.3),
         box(0.7, 0.12, 0.35, WHITE, 0, 0.56, -0.75), box(1.1, 0.9, 0.08, DARKWOOD, 0, 0.45, -1.05));
+  } else if (kind === 'quiltbed') {        // double bed: plaid blanket, black pillows, granny-square afghan over the foot
+    add(box(1.6, 0.3, 2.1, 0x9a6a3a, 0, 0.15, 0), box(1.5, 0.22, 2.0, WHITE, 0, 0.41, 0),
+        box(1.52, 0.06, 0.75, 0xd8c8a8, 0, 0.55, -0.2),                                   // the plaid blanket showing at the top
+        box(1.52, 0.02, 0.07, 0xb03a3a, 0, 0.585, -0.35), box(1.52, 0.02, 0.05, 0xe0703a, 0, 0.585, -0.22), box(1.52, 0.02, 0.04, 0x2a2a2e, 0, 0.585, -0.05),
+        box(0.66, 0.14, 0.4, 0x1c1c20, -0.38, 0.6, -0.72), box(0.66, 0.14, 0.4, 0x1c1c20, 0.38, 0.6, -0.72),      // black pillows
+        box(1.62, 0.07, 1.15, 0x18181c, 0, 0.56, 0.45), box(1.62, 0.3, 0.05, 0x18181c, 0, 0.42, 1.03));           // the afghan
+    const wool = [0xe85a8a, 0xf2a03a, 0x8a5ac8, 0x4ac8a0, 0xf2e8d8, 0xd85a3a];
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 6; c++)
+      add(box(0.17, 0.02, 0.17, wool[(r * 2 + c) % wool.length], -0.66 + c * 0.265, 0.6, 0.02 + r * 0.265), box(0.07, 0.025, 0.07, 0xf2e8d8, -0.66 + c * 0.265, 0.602, 0.02 + r * 0.265));
+    add(box(1.5, 0.75, 0.07, 0x9a6a3a, 0, 0.62, -1.04), box(0.09, 1.25, 0.09, 0x8a5a30, -0.78, 0.62, -1.04), box(0.09, 1.25, 0.09, 0x8a5a30, 0.78, 0.62, -1.04),
+        box(0.13, 0.13, 0.13, 0x8a5a30, -0.78, 1.3, -1.04), box(0.13, 0.13, 0.13, 0x8a5a30, 0.78, 1.3, -1.04));    // headboard with turned posts
+  } else if (kind === 'nightstand') {      // a little painted table with a lamp
+    add(box(0.55, 0.06, 0.45, 0xb8ae98, 0, 0.62, 0), box(0.5, 0.04, 0.4, 0xb8ae98, 0, 0.2, 0));
+    for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.05, 0.62, 0.05, 0xa89e88, sx * 0.22, 0.31, sz * 0.17));
+    const tall = extra === 'tall';
+    add(box(0.12, tall ? 0.42 : 0.24, 0.12, tall ? 0x4a3626 : 0xe8dcc0, 0, 0.65 + (tall ? 0.21 : 0.12), 0),
+        box(0.34, tall ? 0.42 : 0.26, 0.34, 0xe8d8a8, 0, tall ? 1.28 : 1.02, 0));
   } else if (kind === 'bunk') {
     for (const y of [0.25, 1.25]) add(box(1.0, 0.12, 2.0, DARKWOOD, 0, y, 0), box(0.92, 0.16, 1.9, WHITE, 0, y + 0.14, 0), box(0.94, 0.06, 1.2, y > 1 ? 0x8a3a32 : 0x3f5f92, 0, y + 0.24, 0.3));
     for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.09, 1.8, 0.09, DARKWOOD, sx * 0.5, 0.9, sz * 1.0));
@@ -267,7 +287,7 @@ export function setupInteriors(scene, game) {
     }
     g.position.set(p.x, top + 0.06, p.z);
     g.rotation.y = p.yaw;
-    for (const [rx, rz, hx, hz] of def.rooms) g.add(box(hx * 2 - 0.1, 0.04, hz * 2 - 0.1, def.floor, rx, 0, rz));
+    for (const [rx, rz, hx, hz, , carpet] of def.rooms) g.add(box(hx * 2 - 0.1, 0.04, hz * 2 - 0.1, carpet || def.floor, rx, 0, rz));
     if (def.plan) for (const wall of planWalls(def)) {             // the walls between rooms, knee-high like the outside ones
       const along = wall.x1 - wall.x0 > wall.z1 - wall.z0;
       g.add(box(along ? wall.x1 - wall.x0 : 0.12, 1.1, along ? 0.12 : wall.z1 - wall.z0, 0xe6e2d8, (wall.x0 + wall.x1) / 2, 0.55, (wall.z0 + wall.z1) / 2));
