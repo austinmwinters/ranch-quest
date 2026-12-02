@@ -29,7 +29,7 @@ const BUILDINGS = {
       [-7.38, -3.575, 1.72, 1.725, 'bedroom', 0xa08a66], [-7.38, -1.2, 1.72, 0.65, 'hall'],
       [-1.935, -2.925, 3.725, 2.375, 'kitchen'], [3.295, -2.925, 1.505, 2.375, 'mudroom'], [8.6, -2.925, 3.8, 2.375, 'screened porch'],
       [0.42, 2.375, 7.82, 2.925, 'living room'], [-8.18, 3.575, 0.78, 1.725, 'living room'],
-      [10.32, 2.375, 2.08, 2.925, 'east bedroom'], [10.32, 7.5, 2.08, 2.2, 'south bedroom'],
+      [10.32, 2.375, 2.08, 2.925, 'east bedroom', 0xb07a3c], [10.32, 7.5, 2.08, 2.2, 'south bedroom'],
       [13.335, 6.48, 0.935, 3.22, 'breezeway'], [15.535, 6.48, 1.265, 3.22, 'fishing office'],
     ],
     doors: [
@@ -41,7 +41,7 @@ const BUILDINGS = {
       [-9.1, -1.2, 'z', 0.45], [-8.45, -0.55, 'x', 0.5],            // hall: second bathroom, west bedroom
       [-6.5, -0.55, 'x', 0.8], [-7.4, 3.575, 'z', 1.6],            // hall and the west end open into the living room
       [8.24, 2.9, 'z', 0.75],                                        // living room to east bedroom
-      [12.4, 1.4, 'z', 0.55, 'out'],                                 // east bedroom's outside door
+      [12.4, 3.0, 'z', 0.55, 'out'],                                 // east bedroom's outside door
       [9.75, 5.3, 'x', 0.6],                                         // east bedroom to south bedroom
       [13.5, 3.26, 'x', 0.45, 'out'], [13.5, 9.7, 'x', 0.45, 'out'],   // breezeway: screen doors north and south (south is the deck)
       [15.5, 3.26, 'x', 0.45, 'out'],                                 // fishing office
@@ -59,7 +59,10 @@ const BUILDINGS = {
       // the black granny-square afghan, a nightstand and lamp each side, tan carpet
       ['quiltbed', -7.2, -3.0, 180], ['nightstand', -8.45, -2.25, 180, 'tall'], ['nightstand', -6.1, -2.25, 180],
       ['bed', -11.25, 0.05, 90, 0x8a3a32], ['bed', -9.0, 1.2, 90, 0x8a3a32],
-      ['bed', 9.0, 0.6, 0, 0x4a7a5a], ['bed', 11.6, 3.9, 0, 0x4a7a5a], ['dresser', 11.0, -0.3, 0],
+      // 4, from the photo looking north: two twin beds with their heads on the north wall, red spreads, a folded
+      // patchwork quilt across the foot of each, a white wicker table and lamp between, a white bookshelf on the
+      // west wall, a wood floor
+      ['redbed', 9.45, 0.62, 0], ['redbed', 11.55, 0.62, 0, 'muted'], ['nightstand', 10.5, -0.15, 0, 'wicker'], ['shelf', 8.5, 0.9, 90, 0xeeeeea],
       ['bed', 9.0, 8.4, 0, 0x8a6a2a], ['bed', 11.6, 8.4, 0, 0x8a6a2a], ['chest', 10.3, 5.8, 0],
       // bathrooms
       ['tub', -11.7, -4.0, 0], ['toilet', -9.7, -4.8, 0], ['sink', -10.7, -3.0, 180],
@@ -105,6 +108,7 @@ const USES = {
   stove: { name: 'Kitchen stove', cook: true, examine: 'A gas range. Always something on it.' },
   bed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'Quilt-covered and inviting.' },
   quiltbed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'A wooden bed with turned posts, a plaid blanket, and a granny-square afghan somebody crocheted a long time ago.' },
+  redbed: { name: 'Twin bed', verb: 'Sleep in', rest: true, examine: 'A twin bed with a red spread and a hand-pieced star quilt folded across the foot.' },
   bunk: { name: 'Bunk bed', verb: 'Rest on', rest: true, examine: 'Every kid on the ranch has fallen out of the top bunk.' },
   fireplace: { name: 'Fireplace', examine: 'River stone, laid by hand.' },
   boat: { name: 'Flat-bottom boat', examine: 'An aluminium jon boat on its trailer.' },
@@ -137,11 +141,18 @@ function furniture(kind, extra) {
       add(box(0.17, 0.02, 0.17, wool[(r * 2 + c) % wool.length], -0.66 + c * 0.265, 0.6, 0.02 + r * 0.265), box(0.07, 0.025, 0.07, 0xf2e8d8, -0.66 + c * 0.265, 0.602, 0.02 + r * 0.265));
     add(box(1.5, 0.75, 0.07, 0x9a6a3a, 0, 0.62, -1.04), box(0.09, 1.25, 0.09, 0x8a5a30, -0.78, 0.62, -1.04), box(0.09, 1.25, 0.09, 0x8a5a30, 0.78, 0.62, -1.04),
         box(0.13, 0.13, 0.13, 0x8a5a30, -0.78, 1.3, -1.04), box(0.13, 0.13, 0.13, 0x8a5a30, 0.78, 1.3, -1.04));    // headboard with turned posts
-  } else if (kind === 'nightstand') {      // a little painted table with a lamp
-    add(box(0.55, 0.06, 0.45, 0xb8ae98, 0, 0.62, 0), box(0.5, 0.04, 0.4, 0xb8ae98, 0, 0.2, 0));
-    for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.05, 0.62, 0.05, 0xa89e88, sx * 0.22, 0.31, sz * 0.17));
-    const tall = extra === 'tall';
-    add(box(0.12, tall ? 0.42 : 0.24, 0.12, tall ? 0x4a3626 : 0xe8dcc0, 0, 0.65 + (tall ? 0.21 : 0.12), 0),
+  } else if (kind === 'redbed') {          // twin bed: red spread and pillow, a folded patchwork quilt across the foot
+    add(box(1.1, 0.3, 2.1, 0x6a4a34, 0, 0.15, 0), box(1.06, 0.26, 2.04, 0xa01a1e, 0, 0.42, 0), box(1.12, 0.3, 0.05, 0xa01a1e, 0, 0.36, 1.03),
+        box(0.62, 0.13, 0.38, 0xb81e24, 0, 0.6, -0.72), box(1.0, 0.5, 0.07, 0xe0d8c4, 0, 0.75, -1.04),
+        box(1.0, 0.05, 0.6, 0xf2ece0, 0, 0.575, 0.45));
+    const patch = extra === 'muted' ? [0xc86a5a, 0x6aa8c0, 0xb8a890, 0x9a7a6a] : [0xe8482e, 0xf29a2a, 0x3aa87a, 0x4a9ad0, 0xe870a0, 0xe8c83a];
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++)
+      add(box(0.15, 0.02, 0.15, patch[(r * 3 + c) % patch.length], -0.36 + c * 0.24, 0.6, 0.31 + r * 0.27));
+  } else if (kind === 'nightstand') {      // a little table with a lamp: painted, or white wicker
+    const paint = extra === 'wicker' ? 0xf0ece0 : 0xb8ae98, legs = extra === 'wicker' ? 0xe4dfd0 : 0xa89e88, tall = extra === 'tall';
+    add(box(0.55, 0.06, 0.45, paint, 0, 0.62, 0), box(0.5, 0.04, 0.4, paint, 0, 0.2, 0));
+    for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.05, 0.62, 0.05, legs, sx * 0.22, 0.31, sz * 0.17));
+    add(box(0.12, tall ? 0.42 : 0.24, 0.12, tall || extra === 'wicker' ? 0x4a3626 : 0xe8dcc0, 0, 0.65 + (tall ? 0.21 : 0.12), 0),
         box(0.34, tall ? 0.42 : 0.26, 0.34, 0xe8d8a8, 0, tall ? 1.28 : 1.02, 0));
   } else if (kind === 'bunk') {
     for (const y of [0.25, 1.25]) add(box(1.0, 0.12, 2.0, DARKWOOD, 0, y, 0), box(0.92, 0.16, 1.9, WHITE, 0, y + 0.14, 0), box(0.94, 0.06, 1.2, y > 1 ? 0x8a3a32 : 0x3f5f92, 0, y + 0.24, 0.3));
@@ -177,7 +188,7 @@ function furniture(kind, extra) {
     for (const y of [0.22, 0.5, 0.78]) add(box(1.15, 0.2, 0.03, DARKWOOD, 0, y, 0.26));
     add(box(0.3, 0.35, 0.05, 0xd8c8a0, 0.3, 1.08, 0));                                    // a framed photo
   } else if (kind === 'shelf') {
-    add(box(1.8, 1.9, 0.4, DARKWOOD, 0, 0.95, 0));
+    add(box(1.8, 1.9, 0.4, extra || DARKWOOD, 0, 0.95, 0));
     for (const y of [0.5, 1.0, 1.5]) add(box(1.7, 0.3, 0.3, [0x8a3a32, 0x3f5f92, 0x6a7a4a][Math.round(y * 2) % 3], 0, y, 0.08));
   } else if (kind === 'tv') {
     add(box(1.3, 0.5, 0.45, DARKWOOD, 0, 0.25, 0), box(1.1, 0.65, 0.06, 0x1a1a1e, 0, 0.87, 0), box(1.0, 0.55, 0.02, 0x3a5a7a, 0, 0.87, 0.04));
