@@ -29,7 +29,7 @@ const BUILDINGS = {
       [-7.38, -3.575, 1.72, 1.725, 'bedroom', 0xa08a66], [-7.38, -1.2, 1.72, 0.65, 'hall'],
       [-1.935, -2.925, 3.725, 2.375, 'kitchen'], [3.295, -2.925, 1.505, 2.375, 'mudroom'], [8.6, -2.925, 3.8, 2.375, 'screened porch'],
       [0.42, 2.375, 7.82, 2.925, 'living room'], [-8.18, 3.575, 0.78, 1.725, 'living room'],
-      [10.32, 2.375, 2.08, 2.925, 'east bedroom', 0xb07a3c], [10.32, 7.5, 2.08, 2.2, 'south bedroom'],
+      [10.32, 2.375, 2.08, 2.925, 'east bedroom', 0xb07a3c], [10.32, 7.5, 2.08, 2.2, 'south bedroom', 0xa8884e],
       [13.335, 6.48, 0.935, 3.22, 'breezeway'], [15.535, 6.48, 1.265, 3.22, 'fishing office'],
     ],
     doors: [
@@ -65,7 +65,10 @@ const BUILDINGS = {
       // patchwork quilt across the foot of each, a white wicker table and lamp between, a white bookshelf on the
       // west wall, a wood floor
       ['redbed', 9.45, 0.62, 0], ['redbed', 11.55, 0.62, 0, 'muted'], ['nightstand', 10.5, -0.15, 0, 'wicker'], ['shelf', 8.5, 0.9, 90, 0xeeeeea],
-      ['bed', 9.0, 8.4, 0, 0x8a6a2a], ['bed', 11.6, 8.4, 0, 0x8a6a2a], ['chest', 10.3, 5.8, 0],
+      // 3, from the photo looking east: a double bed (north) and a twin with a red headboard (south), heads on the
+      // east wall, matching grey plaid comforters, a wooden nightstand with a lamp between, a portable air
+      // conditioner by the south window, tan carpet
+      ['plaidbed', 11.25, 6.35, -90, 'double'], ['plaidbed', 11.25, 8.7, -90], ['nightstand', 12.0, 7.6, -90, 'wood'], ['aircon', 9.6, 9.3, 180],
       // bathrooms
       ['tub', -11.7, -4.0, 0], ['toilet', -9.7, -4.8, 0], ['sink', -10.7, -3.0, 180],
       ['toilet', -11.8, -1.6, 90], ['sink', -10.4, -2.3, 0],
@@ -113,6 +116,8 @@ const USES = {
   redbed: { name: 'Twin bed', verb: 'Sleep in', rest: true, examine: 'A twin bed with a red spread and a hand-pieced star quilt folded across the foot.' },
   bookbed: { name: 'Twin bed', verb: 'Sleep in', rest: true, examine: 'A twin bed with a crimson comforter and a bookcase headboard.' },
   cushionchest: { name: 'Cedar chest', examine: 'Knotty red cedar, with two gingham chair cushions stacked on the lid.' },
+  plaidbed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'A bed with a grey plaid comforter.' },
+  aircon: { name: 'Air conditioner', examine: 'A portable air conditioner. Oklahoma summers earn it.' },
   bunk: { name: 'Bunk bed', verb: 'Rest on', rest: true, examine: 'Every kid on the ranch has fallen out of the top bunk.' },
   fireplace: { name: 'Fireplace', examine: 'River stone, laid by hand.' },
   boat: { name: 'Flat-bottom boat', examine: 'An aluminium jon boat on its trailer.' },
@@ -159,8 +164,16 @@ function furniture(kind, extra) {
   } else if (kind === 'cushionchest') {    // small cedar chest with two grey cushions on top
     add(box(0.5, 0.42, 0.5, 0xb26a3a, 0, 0.21, 0), box(0.54, 0.05, 0.54, 0x9a5a30, 0, 0.445, 0),
         box(0.4, 0.09, 0.4, 0x9aa0a8, 0, 0.52, 0), box(0.38, 0.09, 0.38, 0xa8aeb6, 0.02, 0.61, 0.02));
+  } else if (kind === 'plaidbed') {        // grey plaid comforter; the twin has a red headboard
+    const w = extra === 'double' ? 1.45 : 0.95;
+    add(box(w, 0.28, 2.05, 0x5a5a5e, 0, 0.14, 0), box(w + 0.04, 0.3, 2.0, 0x4a4650, 0, 0.42, 0.02), box(w + 0.04, 0.3, 0.05, 0x4a4650, 0, 0.36, 1.02));
+    for (const z of [-0.7, -0.2, 0.3, 0.8]) add(box(w + 0.05, 0.02, 0.16, 0xb8b4bc, 0, 0.575, z), box(w + 0.05, 0.022, 0.03, 0xc84a5a, 0, 0.577, z + 0.14));
+    for (let x = -w / 2 + 0.2; x < w / 2; x += 0.4) add(box(0.12, 0.021, 2.0, 0x8a8690, x, 0.574, 0.02));
+    if (extra !== 'double') add(box(w, 0.5, 0.06, 0xc02a2a, 0, 0.7, -1.04));
+  } else if (kind === 'aircon') {
+    add(box(0.5, 0.75, 0.4, 0xeeeeea, 0, 0.375, 0), box(0.5, 0.06, 0.4, 0x4a4a52, 0, 0.78, 0), box(0.04, 0.4, 0.02, 0x3a4a6a, 0.1, 0.4, 0.21));
   } else if (kind === 'nightstand') {      // a little table with a lamp: painted, or white wicker
-    const paint = extra === 'wicker' ? 0xf0ece0 : 0xb8ae98, legs = extra === 'wicker' ? 0xe4dfd0 : 0xa89e88, tall = extra === 'tall';
+    const paint = extra === 'wicker' ? 0xf0ece0 : extra === 'wood' ? 0x8a5634 : 0xb8ae98, legs = extra === 'wicker' ? 0xe4dfd0 : extra === 'wood' ? 0x6a4026 : 0xa89e88, tall = extra === 'tall';
     add(box(0.55, 0.06, 0.45, paint, 0, 0.62, 0), box(0.5, 0.04, 0.4, paint, 0, 0.2, 0));
     for (const sx of [1, -1]) for (const sz of [1, -1]) add(box(0.05, 0.62, 0.05, legs, sx * 0.22, 0.31, sz * 0.17));
     add(box(0.12, tall ? 0.42 : 0.24, 0.12, tall || extra === 'wicker' ? 0x4a3626 : 0xe8dcc0, 0, 0.65 + (tall ? 0.21 : 0.12), 0),
