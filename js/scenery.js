@@ -57,9 +57,30 @@ function scatter(scene, geometry, material, items) {
   }
 }
 
+/* Barbed-wire fences: a wooden post at the start of each short piece, and
+ * three strands of wire to the next post, following the ground. */
+function buildFences(scene, lit) {
+  const F = world.fences, posts = [], pos = [];
+  const postGeo = tint(new THREE.BoxGeometry(0.1, 1.5, 0.1).translate(0, 0.6, 0), 0x685c4c);
+  for (let i = 0; i < F.length; i += 4) {
+    const ax = F[i], az = F[i + 1], bx = F[i + 2], bz = F[i + 3], ay = ground(ax, az), by = ground(bx, bz);
+    posts.push({ x: ax, y: ay, z: az });
+    for (const h of [0.45, 0.8, 1.15]) {
+      pos.push(ax, ay + h, az, bx, by + h, bz, bx, by + h + 0.035, bz, ax, ay + h, az, bx, by + h + 0.035, bz, ax, ay + h + 0.035, az);
+    }
+  }
+  scatter(scene, postGeo, lit, posts);
+  const wires = new THREE.BufferGeometry();
+  wires.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  const mesh = new THREE.Mesh(wires, new THREE.MeshBasicMaterial({ color: 0x8a867e, side: THREE.DoubleSide }));
+  mesh.frustumCulled = false;
+  scene.add(mesh);
+}
+
 export function buildScenery(scene) {
   const lit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const W = world.sizeX, H = world.sizeZ, c = new THREE.Color();
+  buildFences(scene, lit);
 
   // --- grass tufts on open ground, tinted to match the land under them
   const blade = (x, z, h, lean) => tint(new THREE.ConeGeometry(0.07, h, 3).translate(0, h / 2, 0).rotateZ(lean).translate(x, 0, z), 0xffffff);

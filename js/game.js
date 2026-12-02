@@ -10,7 +10,7 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, findPath, nearestFree,
-         tileFree, computeReach, blockTile, rayGround, setTreeAlive, minimapImage } from './world.js';
+         tileFree, computeReach, blockTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
@@ -391,6 +391,41 @@ function populate() {
   }
 }
 
+/* ---------------------------------------------------------------- gates
+ * Red pipe gates in the fences. Click one to swing it open or shut. A shut
+ * gate is solid, like the fence either side of it. */
+const gates = [];
+function gateTiles(g, shut) {
+  const c = Math.cos(g.ang) * 2.2, s = Math.sin(g.ang) * 2.2;
+  blockLine(g.x - c, g.z - s, g.x + c, g.z + s, shut);
+}
+function setGate(g, open) {
+  g.open = open;
+  g.use.label = open ? 'Close' : 'Open';
+  g.model.userData.leaf.rotation.y = open ? Math.PI / 2 : 0;
+  gateTiles(g, !open);
+  state.gatesOpen[g.gate] = open ? 1 : 0;
+}
+function toggleGate(g) {
+  setGate(g, !g.open);
+  computeReach(player.x, player.z);                        // what you can walk to has changed
+  UI.log(g.open ? 'You swing the gate open.' : 'You pull the gate shut.');
+  saveState();
+}
+function makeGates() {
+  if (!Array.isArray(state.gatesOpen)) state.gatesOpen = [];
+  for (let i = 0; i < world.gates.length; i += 3) {
+    const g = { type: 'thing', name: 'Gate', x: world.gates[i], z: world.gates[i + 1], ang: world.gates[i + 2], gate: i / 3,
+                r: 2.1, h: 1.5, reach: 3.4, model: M.makeGate(), examine: 'A red steel pipe gate.', open: false };
+    g.use = { label: 'Open', fn: () => toggleGate(g) };
+    g.model.rotation.y = -g.ang;
+    addEnt(g);
+    gates.push(g);
+    setGate(g, !!state.gatesOpen[g.gate]);
+  }
+  computeReach(START.x, START.z);
+}
+
 /* ====================================================================== */
 /* Clicking on things                                                     */
 /* ====================================================================== */
@@ -567,7 +602,7 @@ function showMarker(x, z, y) {
 function walkTo(x, z) {
   stopAll();
   const path = findPath(player.x, player.z, x, z, 0);
-  if (!path) { UI.log("You can't get there."); return; }
+  if (!path) { UI.log("You can't get there. If a gate is in the way, click it to open it."); return; }
   player.path = path; player.pi = 1;
   const end = path[path.length - 1];
   showMarker(end.x, end.z);
@@ -1109,7 +1144,9 @@ function questList() {
 
 function sendDogHome(dog) {
   state.dogs[dog.idx] = 1;
+  for (const g of gates) gateTiles(g, false);            // a dog goes under any gate
   dog.path = findPath(dog.x, dog.z, dog.home.x, dog.home.z, 0); dog.pi = 1;
+  for (const g of gates) gateTiles(g, !g.open);
   const n = state.dogs.reduce((a, b) => a + b, 0);
   UI.log(`"Go on home!" The ${dog.name.toLowerCase()} trots off toward the house. ${n} of 5.`, 'quest');
   if (n === 5) UI.log('That is all five. Granddad will be pleased.', 'quest');
@@ -1253,6 +1290,7 @@ async function start() {
   mapBase = minimapImage();
   populate();
   buildScenery(scene);
+  makeGates();                               // after everything is placed, so shut gates don't strand anything
 
   const p = nearestFree(state.x, state.z) || START;
   player.x = p.x; player.z = p.z; player.y = standY(p.x, p.z);

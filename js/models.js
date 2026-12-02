@@ -270,6 +270,19 @@ export function makeLoot() {
 }
 
 /* The yellow ring under whatever you last clicked. */
+/* A red steel pipe gate between two wooden posts. It is built along +x with
+ * its hinge at the left post; userData.leaf is the part that swings. */
+export function makeGate() {
+  const g = new THREE.Group(), leaf = new THREE.Group(), RED = 0xa83a2c, POST = 0x685c4c;
+  g.add(box(0.22, 1.7, 0.22, POST, -2.2, 0.75, 0), box(0.2, 1.5, 0.2, POST, 2.2, 0.65, 0));
+  leaf.position.set(-2.08, 0, 0);
+  for (const y of [0.3, 0.55, 0.8, 1.05, 1.3]) leaf.add(box(4.1, 0.055, 0.055, RED, 2.05, y, 0));
+  for (const x of [0.03, 2.05, 4.07]) leaf.add(box(0.055, 1.05, 0.055, RED, x, 0.8, 0));
+  g.add(leaf);
+  g.userData.leaf = leaf;
+  return g;
+}
+
 export function makeMarker() {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 20),
     new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, side: THREE.DoubleSide, depthWrite: false }));

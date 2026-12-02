@@ -125,6 +125,20 @@ function buildNav() {
   };
   for (let i = 0; i < world.circles.length; i += 3) blockPoint(world.circles[i], world.circles[i + 1]);
   for (const t of world.treeList) if (t.trunk > 0) blockPoint(t.x, t.z);
+  for (let i = 0; i < world.fences.length; i += 4) blockLine(world.fences[i], world.fences[i + 1], world.fences[i + 2], world.fences[i + 3], true);
+}
+
+/* Close (or open again) a thin wall of tiles along a line: fences and gates.
+ * It is made a little thick so nobody can slip through diagonally. */
+export function blockLine(x0, z0, x1, z1, shut) {
+  const len = Math.hypot(x1 - x0, z1 - z0) || 1, nx = -(z1 - z0) / len * 0.45, nz = (x1 - x0) / len * 0.45;
+  for (let d = 0; d <= len; d += 0.35) {
+    const x = x0 + (x1 - x0) * d / len, z = z0 + (z1 - z0) * d / len;
+    for (const k of [-1, 0, 1]) {
+      const tx = Math.floor((x + nx * k) / TILE), tz = Math.floor((z + nz * k) / TILE);
+      if (tx >= 0 && tz >= 0 && tx < nav.w && tz < nav.h) nav.blocked[tz * nav.w + tx] = shut ? 1 : 0;
+    }
+  }
 }
 
 /* Mark an extra spot as solid (used for things the game adds, like rocks). */
