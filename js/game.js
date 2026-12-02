@@ -535,6 +535,7 @@ canvas.addEventListener('wheel', (e) => {
 addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r' && !creating) toggleRun(); if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
+document.getElementById('compass').addEventListener('click', () => { cam.yaw = -5 * Math.PI / 180; });   // face true north
 document.getElementById('minimap').addEventListener('click', (e) => {
   const r = e.target.getBoundingClientRect();
   walkTo((e.clientX - r.left) / r.width * world.sizeX, (e.clientY - r.top) / r.height * world.sizeZ);
@@ -1137,6 +1138,7 @@ function slowUpdate() {
     else if (e.type === 'dog') dots.push({ x: e.x, z: e.z, colour: '#ffffff' });
   }
   UI.minimap(mapBase, dots, player, 1 / world.cell);
+  UI.compass(cam.yaw);
 }
 
 function updateHover() {

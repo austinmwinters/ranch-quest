@@ -19,6 +19,17 @@
   <button id="run" title="Run or walk (R key)"></button>
   <div id="coins"></div>
   <div id="whoami"></div>
+  <button id="compass" title="Compass: the red point is north. Click to face north.">
+    <svg id="compass-dial" viewBox="-24 -24 48 48">
+      <circle r="22" fill="#2f2419" stroke="#1a130c" stroke-width="2.5"/>
+      <circle r="18.5" fill="none" stroke="#6a543c" stroke-width="1"/>
+      <path d="M0 -11.5 L4.2 0 L-4.2 0 Z" fill="#d8402e"/>
+      <path d="M0 13 L4.2 0 L-4.2 0 Z" fill="#e8e0cc"/>
+      <path d="M-16 0 L0 -2 L0 2 Z M16 0 L0 -2 L0 2 Z" fill="#8a7a62"/>
+      <circle r="1.8" fill="#1a130c"/>
+      <text y="-12.6" text-anchor="middle" font-size="6.5" font-weight="bold" fill="#f2e4b8" font-family="Georgia, serif">N</text>
+    </svg>
+  </button>
 </div>
 <div id="banner"><div id="banner-title"></div><div id="banner-sub"></div></div>
 <div id="log"></div>

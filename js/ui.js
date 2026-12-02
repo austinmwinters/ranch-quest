@@ -6,6 +6,10 @@
 import { TAB_ICONS, RUN_ICON } from './icons.js';
 import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, xpForLevel, levelForXp } from './data.js';
 
+// True north is about 5 degrees clockwise of straight up the map (the aerial
+// photo the map is drawn from is turned slightly).
+const NORTH_OFFSET = 5;
+
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, html) => {
   const e = document.createElement(tag);
@@ -336,12 +340,22 @@ export const UI = {
   /* -------------------------------------------------------------- map */
   minimap(base, dots, player, scale) {
     const c = $('minimap'), ctx = c.getContext('2d');
+    if (c.width !== base.width || c.height !== base.height) { c.width = base.width; c.height = base.height; }   // always the whole ranch
     ctx.drawImage(base, 0, 0);
     for (const d of dots) {
       ctx.fillStyle = d.colour;
-      ctx.fillRect(d.x * scale - 1, d.z * scale - 1, 3, 3);
+      ctx.fillRect(d.x * scale - 1.5, d.z * scale - 1.5, 4, 4);
     }
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000';
-    ctx.beginPath(); ctx.arc(player.x * scale, player.z * scale, 2.5, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(player.x * scale, player.z * scale, 3.5, 0, 7); ctx.fill(); ctx.stroke();
+  },
+
+  /* The compass turns with the camera so its red point always shows north.
+   * `yaw` is the camera direction in radians (0 = looking up the map). */
+  compass(yaw) {
+    const deg = Math.round(yaw * 180 / Math.PI + NORTH_OFFSET);
+    if (deg === this.compassDeg) return;
+    this.compassDeg = deg;
+    $('compass-dial').style.transform = `rotate(${deg}deg)`;
   },
 };
