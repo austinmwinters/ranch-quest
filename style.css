@@ -51,7 +51,9 @@ button { font: inherit; cursor: pointer; }
 #side.collapsed #tab-body { display: none; }
 #side.collapsed #tabs { margin-bottom: 0; }
 #side-show { position: fixed; right: 10px; top: 10px; width: 44px; height: 44px; font-size: 22px; background: var(--wood); border: 2px solid var(--edge); border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,0.4); }
-#tab-body { min-height: 270px; max-height: calc(100vh - 230px); overflow-y: auto; }
+#side { display: flex; flex-direction: column; max-height: calc(100vh - 20px); box-sizing: border-box; }
+#side > * { flex: none; }
+#tab-body { flex: 1 1 auto !important; min-height: 120px; overflow-y: auto; }
 #tab-body h3 { margin: 2px 0 6px; font-size: 15px; color: var(--gold); font-weight: normal; }
 
 .slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
@@ -145,3 +147,12 @@ svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-s
 /* compass beside the status bars */
 #compass { width: 58px; height: 58px; flex: none; padding: 0; border: 0; background: none; cursor: pointer; }
 #compass svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 2px 3px rgba(0,0,0,0.5)); }
+
+/* skills in two columns */
+.skills { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 6px; }
+.skills .skill { margin-bottom: 0; grid-template-columns: 20px 1fr auto; gap: 2px 4px; font-size: 12px; min-width: 0; }
+.skills .skill span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skills .skill svg.icon { width: 19px; height: 19px; }
+/* a slightly wider side panel so skill names fit in two columns */
+#side { width: 244px; }
+#minimap { width: 100%; box-sizing: border-box; }

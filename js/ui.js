@@ -185,7 +185,10 @@ export const UI = {
   render() {
     const g = this.game, s = g.state, body = $('tab-body');
     for (const b of document.querySelectorAll('#tabs button[data-tab]')) b.classList.toggle('on', b.dataset.tab === this.tab);
+    const keep = this.shownTab === this.tab ? body.scrollTop : 0;   // redrawing must not jump the list back to the top
+    this.shownTab = this.tab;
     body.innerHTML = '';
+    queueMicrotask(() => { body.scrollTop = keep; });
 
     if (this.tab === 'inv') {
       body.appendChild(el('h3', '', 'Backpack'));
@@ -210,14 +213,16 @@ export const UI = {
     if (this.tab === 'skills') {
       body.appendChild(el('h3', '', 'Skills'));
       let total = 0;
+      const grid = el('div', 'skills');                       // two columns, so every skill fits without scrolling
+      body.appendChild(grid);
       for (const name of SKILLS) {
         const xp = s.xp[name], lv = levelForXp(xp);
         total += lv;
         const lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
         const pct = lv >= MAX_LEVEL ? 100 : 100 * (xp - lo) / (hi - lo);
         const row = el('div', 'skill', `<span>${SKILL_ICON[name]}</span><span>${name}</span><span class="lv">${lv}</span><div class="xpbar"><div style="width:${pct}%"></div></div>`);
-        row.title = lv >= MAX_LEVEL ? `${xp} experience` : `${xp} experience. ${hi - xp} more to level ${lv + 1}.`;
-        body.appendChild(row);
+        row.title = lv >= MAX_LEVEL ? `${name}: ${xp} experience` : `${name}: ${xp} experience. ${hi - xp} more to level ${lv + 1}.`;
+        grid.appendChild(row);
       }
       body.appendChild(el('div', 'small', `Total level ${total} · Combat level ${g.combatLevel()}`));
     }
