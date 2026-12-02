@@ -198,13 +198,14 @@ export function clearLine(x0, z0, x1, z1) {
  * through, or null if there is no way. If `reach` is given, the route ends
  * as soon as it gets within that many metres of the target (for walking up
  * to a tree, a fishing spot, a person...). */
-let gScore, cameFrom, stamp, stampNo = 0, heap, heapF;
+let gScore, cameFrom, stamp, stampNo = 0, heap, heapF, done;
 
 export function findPath(sx, sz, tx, tz, reach = 0) {
   const { w, h, blocked } = nav;
   if (!gScore) {
     gScore = new Float32Array(w * h); cameFrom = new Int32Array(w * h);
     stamp = new Uint32Array(w * h); heap = new Int32Array(w * h * 2); heapF = new Float32Array(w * h);
+    done = new Uint32Array(w * h);
   }
   // Start on a walkable tile.
   let s = { x: sx, z: sz };
@@ -254,8 +255,10 @@ export function findPath(sx, sz, tx, tz, reach = 0) {
   gScore[start] = 0; cameFrom[start] = -1; stamp[start] = stampNo; heapF[start] = heur(start);
   push(start);
   let found = -1, guard = 0;
-  while (n > 0 && guard++ < 1200000) {
+  while (n > 0 && guard++ < w * h) {                 // give up only after looking everywhere
     const cur = pop();
+    if (done[cur] === stampNo) { guard--; continue; }          // already dealt with by a shorter route
+    done[cur] = stampNo;
     if (isGoal(cur)) { found = cur; break; }
     const cx = cur % w, cz = (cur - cx) / w, g = gScore[cur];
     for (let dz = -1; dz <= 1; dz++) {

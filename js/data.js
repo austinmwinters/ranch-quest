@@ -162,9 +162,10 @@ export const SHOP = [
 
 /* Named places; walking into one for the first time announces it. */
 export const PLACES = [
-  ['The Compound', 525, 400, 75], ['The Dam', 564, 480, 22], ['The Pecan Orchard', 258, 175, 84],
-  ["Mark's Pond", 950, 502, 49], ['The 5-Acre Pond', 714, 61, 61], ['The Pond With No Name', 540, 73, 40],
-  ['The Prettiest Place in Oklahoma', 996, 94, 33], ['The River Bend', 1430, 1525, 70],
+  // x, z in metres, then radius (z is 320 more than it was: the map now reaches further north)
+  ['The Compound', 525, 720, 75], ['The Dam', 564, 800, 22], ['The Pecan Orchard', 258, 495, 84],
+  ["Mark's Pond", 950, 822, 49], ['The 5-Acre Pond', 714, 381, 61], ['The Pond With No Name', 540, 393, 40],
+  ['The Prettiest Place in Oklahoma', 956, 202, 85], ['The River Bend', 1430, 1845, 70],
 ];
 
 export const QUEST_NAMES = {
