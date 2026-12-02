@@ -340,7 +340,7 @@ function populate() {
       addEnt({ type: 'cook', name: 'Fire ring', x: p.x, z: p.z, r: 1.3, h: 1.0, reach: 3.4, model: M.makeFire(), examine: 'A campfire in a ring of river stones.' });
     } else if (p.type === 'court') {
       // the hoop stands on the west side of the concrete slab by Adam's place
-      addEnt({ type: 'thing', prop: 'hoop', name: 'Basketball hoop', x: p.x - 2.05, z: p.z,
+      addEnt({ type: 'thing', prop: 'hoop', name: 'Basketball hoop', x: p.x - 2.05 * Math.cos(p.yaw), z: p.z + 2.05 * Math.sin(p.yaw),
                r: 1.3, h: 3.6, reach: 6, examine: "Adam's hoop. The net is long gone." });
     } else if (p.caption) {
       addEnt({ type: 'thing', prop: p.type, name: { bell: 'Dinner bell', birdhouse: 'Martin house', sign: 'Sign', canoe: 'Red canoe',
