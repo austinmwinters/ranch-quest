@@ -18,7 +18,9 @@ import { ITEMS, SKILLS, COOKING, FISH, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, x
 import { UI } from './ui.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
-const START = { x: 370, z: 281 };
+const START = { x: 566, z: 422 };
+const MAP_VERSION = 2;                 // 2 = true-size map (1.52 m per aerial pixel)
+const PX = 1.52;                       // far-away spots below were read off the aerial photo, in pixels
 const DONE = 100;                      // quest stage meaning "finished"
 const WALK_SPEED = 4.6, RUN_SPEED = 8.2;  // metres per second
 const rand = Math.random;
@@ -37,7 +39,7 @@ function freshState() {
     xp, hp: 10, inv: Array(24).fill(null),
     gear: { weapon: null, head: null, body: null, hands: null, feet: null },
     style: 'Attack', run: false, energy: 100, quests: {}, counts: {}, dogs: [0, 0, 0, 0, 0], places: [],
-    kit: false, look: null, x: START.x, z: START.z,
+    kit: false, look: null, x: START.x, z: START.z, mapv: MAP_VERSION,
   };
 }
 
@@ -48,6 +50,7 @@ function loadState() {
       const fresh = freshState(), s = Object.assign(fresh, JSON.parse(raw));
       s.xp = Object.assign(freshState().xp, s.xp);                             // skills added since the save start at zero
       s.inv = s.inv.map(slot => (slot && ITEMS[slot.id] ? slot : null));     // forget items that no longer exist
+      if (s.mapv !== MAP_VERSION) { s.x *= PX; s.z *= PX; s.mapv = MAP_VERSION; }   // saved before the map grew to true size
       return s;
     }
   } catch (e) { /* no saved game, or storage is blocked: start fresh */ }
@@ -259,16 +262,16 @@ function dropLoot(id, n, x, z) {
 
 /* --------------------------------------------------------- populate */
 const NPCS = [
-  { id: 'granddad', name: 'Granddad', x: 373, z: 283, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
+  { id: 'granddad', name: 'Granddad', x: 571, z: 423, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
     chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
-  { id: 'adam', name: 'Adam', x: 311, z: 277, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
+  { id: 'adam', name: 'Adam', x: 477, z: 417, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
     chat: "Need tools? I keep spares, and I'll buy fish, logs, hides, about anything.", examine: 'The ranch hand. He keeps the whole place running.' },
-  { id: 'mark', name: 'Mark', x: 614, z: 321, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
+  { id: 'mark', name: 'Mark', x: 614 * PX, z: 321 * PX, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
     chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
-  { id: 'ranger', name: 'Ranger Hale', x: 432, z: 60, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
+  { id: 'ranger', name: 'Ranger Hale', x: 432 * PX, z: 60 * PX, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
     chat: "National forest starts just past that ridge. Mind the bobcats.", examine: 'A forest ranger from the Ouachita.' },
 ];
-const DOGS = [['Yellow dog', 0xd9b36a, 352, 263], ['Black dog', 0x2a2a2e, 296, 256], ['Brown dog', 0x7a5236, 153, 118],
+const DOGS = [['Yellow dog', 0xd9b36a, 348, 256], ['Black dog', 0x2a2a2e, 296, 248], ['Brown dog', 0x7a5236, 153, 118],
               ['Spotted dog', 0xd8d2c4, 640, 316], ['Old hound', 0xa06a3c, 436, 150]];
 const SPOTS = [  // centre x, z, search radius, how many, fish, label
   [625, 330, 34, 3, ['bluegill', 'bass'], 'mark'], [470, 40, 46, 3, ['bluegill', 'bass'], '5acre'],
@@ -290,9 +293,14 @@ const SPAWNS = [ // kind, centre x, z, radius, how many
   ['bobcat', 700, 200, 50, 2], ['bobcat', 600, 60, 35, 1], ['bobcat', 730, 330, 40, 2],
   ['bear', 640, 80, 5, 1],
   ['otter', 112, 124, 12, 2], ['otter', 372, 334, 12, 2],
-  ['goat', 354.5, 232.5, 2.5, 3], ['kid', 353.5, 232, 2, 2],     // the goat pen by the old barn
+  ['goat', 538.7, 362.5, 4, 3, 'metres'], ['kid', 537.5, 362, 3.5, 2, 'metres'],     // the goat pen by the old barn
   ['eagle', 470, 40, 1, 1], ['eagle', 250, 330, 1, 1], ['eagle', 625, 330, 1, 1],
 ];
+// turn the pixel positions above into metres (entries marked 'metres' already are)
+for (const d of DOGS) { d[2] *= PX; d[3] *= PX; }
+for (const s of SPOTS) { s[0] *= PX; s[1] *= PX; s[2] *= PX; }
+for (const r of ROCKS) { r[0] *= PX; r[1] *= PX; }
+for (const s of SPAWNS) if (s[5] !== 'metres') { s[1] *= PX; s[2] *= PX; s[3] *= PX; }
 const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 1.2], copperhead: [0.7, 0.4], cottonmouth: [0.7, 0.4],
                    rattlesnake: [0.7, 0.4], deer: [0.9, 1.7], raccoon: [0.6, 0.6], coyote: [0.8, 1.1], bobcat: [0.8, 1.0],
                    bear: [1.4, 1.8], otter: [0.7, 0.5], eagle: [2.2, 1.0], goat: [0.7, 1.0], kid: [0.5, 0.7] };
@@ -301,7 +309,7 @@ let indoors = -1;                          // which building the player is insid
 
 function populate() {
   setupInteriors(scene, { addEnt, rest });  // rooms, doors and furniture (changes where you can walk)
-  blockTile(386, 281);                     // the smoker is solid
+  blockTile(589, 424);                     // the smoker is solid
   computeReach(START.x, START.z);          // work out where it is possible to walk
 
   // people
@@ -311,12 +319,12 @@ function populate() {
   }
   // dogs: lost ones wait where they are, found ones are back in the yard
   DOGS.forEach(([name, coat, x, z], i) => {
-    const home = spot(362 + i * 2.2, 270);
+    const home = spot(556 + i * 2.2, 414);
     const p = state.dogs[i] ? home : spot(x, z);
     addEnt({ type: 'dog', idx: i, name, x: p.x, z: p.z, home, r: 0.6, h: 0.9, reach: 2.6, model: M.makeDog(coat), examine: 'A good dog.' });
   });
   // the smoker by the house and the fire ring in the orchard, for cooking
-  addEnt({ type: 'cook', name: 'Smoker', x: 386, z: 281, r: 1.0, h: 1.6, reach: 3.2, model: M.makeSmoker(), examine: "Granddad's barrel smoker. Always warm." });
+  addEnt({ type: 'cook', name: 'Smoker', x: 589, z: 424, r: 1.0, h: 1.6, reach: 3.2, model: M.makeSmoker(), examine: "Granddad's barrel smoker. Always warm." });
   for (const p of world.props) {
     if (p.type === 'firering') {
       addEnt({ type: 'cook', name: 'Fire ring', x: p.x, z: p.z, r: 1.3, h: 1.0, reach: 3.4, model: M.makeFire(), examine: 'A campfire in a ring of river stones.' });
@@ -341,11 +349,12 @@ function populate() {
       const tx = t0x + k % span, tz = t0z + Math.floor(k / span), x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
       if (Math.hypot(x - cx, z - cz) > radius || waterLevel(x, z) - ground(x, z) < 0.3) continue;
       let shore = false;
-      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      for (let dz = -3; dz <= 3; dz++) for (let dx = -3; dx <= 3; dx++) {       // within 3 m of somewhere to stand
         const i = (tz + dz) * nav.w + tx + dx;
-        if (nav.reach[i]) shore = true;
+        if (nav.reach[i] && dx * dx + dz * dz <= 9) shore = true;
       }
       if (!shore || found.some(f => Math.hypot(f.x - x, f.z - z) < Math.max(10, radius * 0.4))) continue;
+      if (!findPath(START.x, START.z, x, z, 3.8)) continue;                     // make sure you can really walk to it
       found.push({ x, z });
       addEnt({ type: 'fish', name: 'Fishing spot', x, z, onWater: true, fish, tag, r: 1.5, h: 0.4, reach: 3.8,
                model: M.makeFishingSpot(), examine: 'Something is rising here: ' + fish.join(' and ') + '.' });

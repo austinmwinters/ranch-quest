@@ -250,7 +250,7 @@ export function findPath(sx, sz, tx, tz, reach = 0) {
   gScore[start] = 0; cameFrom[start] = -1; stamp[start] = stampNo; heapF[start] = heur(start);
   push(start);
   let found = -1, guard = 0;
-  while (n > 0 && guard++ < 200000) {
+  while (n > 0 && guard++ < 1200000) {
     const cur = pop();
     if (isGoal(cur)) { found = cur; break; }
     const cx = cur % w, cz = (cur - cx) / w, g = gScore[cur];
@@ -265,7 +265,7 @@ export function findPath(sx, sz, tx, tz, reach = 0) {
         const ng = g + (dx && dz ? 1.4142 : 1) * TILE;
         if (stamp[ni] === stampNo && ng >= gScore[ni]) continue;
         stamp[ni] = stampNo; gScore[ni] = ng; cameFrom[ni] = cur;
-        heapF[ni] = ng + heur(ni);
+        heapF[ni] = ng + heur(ni) * 1.25;       // lean toward the goal: far faster on the big map, paths barely longer
         if (n < heap.length - 1) push(ni);
       }
     }
@@ -413,7 +413,7 @@ export function buildScene(scene) {
       const zone = zoneOf(x, z);
       if (zone < 10) continue;
       const y = world.waterLevels[zone - 10], x0 = x * cell, x1 = x0 + cell, z0 = z * cell, z1 = z0 + cell;
-      const base = zone === 12 ? [0.2, 0.35, 0.52] : [0.25, 0.47, 0.42];
+      const base = zone >= 10 + world.firstPond ? [0.2, 0.35, 0.52] : [0.25, 0.47, 0.42];
       const s = 0.97 + 0.04 * Math.sin(x * 0.31 + z * 0.23);
       quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], base.map(v => v * s));
       // white water where the upper pool drops to the lower river
@@ -509,7 +509,7 @@ export function minimapImage() {
     for (let x = 0; x < world.gw; x++) {
       const zone = world.zone[z * world.gw + x], v = (z * world.vw + x) * 3, o = (z * world.gw + x) * 4;
       let r = world.colour[v], g = world.colour[v + 1], b = world.colour[v + 2];
-      if (zone >= 10) { r = zone === 12 ? 56 : 66; g = zone === 12 ? 96 : 124; b = zone === 12 ? 140 : 116; }
+      if (zone >= 10) { r = zone >= 10 + world.firstPond ? 56 : 66; g = zone >= 10 + world.firstPond ? 96 : 124; b = zone >= 10 + world.firstPond ? 140 : 116; }
       else if (zone === 1 || zone === 2) { r *= 0.62; g *= 0.74; b *= 0.6; }
       img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
     }

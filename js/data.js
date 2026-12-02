@@ -162,9 +162,9 @@ export const SHOP = [
 
 /* Named places; walking into one for the first time announces it. */
 export const PLACES = [
-  ['The Compound', 350, 268, 45], ['The Dam', 371, 316, 14], ['The Pecan Orchard', 170, 115, 55],
-  ["Mark's Pond", 625, 330, 32], ['The 5-Acre Pond', 470, 40, 40], ['The Pond With No Name', 355, 48, 26],
-  ['The Prettiest Place in Oklahoma', 655, 62, 22],
+  ['The Compound', 525, 400, 75], ['The Dam', 564, 480, 22], ['The Pecan Orchard', 258, 175, 84],
+  ["Mark's Pond", 950, 502, 49], ['The 5-Acre Pond', 714, 61, 61], ['The Pond With No Name', 540, 73, 40],
+  ['The Prettiest Place in Oklahoma', 996, 94, 33],
 ];
 
 export const QUEST_NAMES = {

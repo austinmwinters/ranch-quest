@@ -20,13 +20,13 @@ const WOOD = 0x8a6238, DARKWOOD = 0x5a3e26, WHITE = 0xeeeeea, STEEL = 0x9a9aa0, 
 const BUILDINGS = {
   house: {
     enclosed: true, floor: 0xb08a5c,
-    rooms: [[0, 0, 8.3, 3.65], [10.15, 5.3, 4.35, 2.25]],
-    doors: [[3.5, -3.65, 'x', 0.9], [7.0, 3.3, 'x', 1.0]],          // glass door on the north side; opening into the wing
+    rooms: [[0, 0, 12.4, 5.3], [12.2, 6.8, 4.6, 3.15]],
+    doors: [[5.2, -5.3, 'x', 0.9], [10.0, 4.5, 'x', 1.2]],          // glass door on the north side; opening into the wing
     furniture: [
-      ['fireplace', -7.35, 0.6, 90], ['rug', -5.3, 0.6, 90, 0x8a3a32], ['couch', -3.6, 0.6, -90, 0x4f6a8a], ['armchair', -5.6, -2.1, 0, 0x7a5a3a],
-      ['table', -0.6, 1.5, 0], ['counter', 0.1, -2.75, 0, 3.0], ['stove', -2.0, -2.75, 0], ['fridge', 7.45, -1.2, -90],
-      ['shelf', -3.8, -2.9, 0], ['rug', 3.5, -1.8, 0, 0x6a7a4a],
-      ['bed', 12.6, 5.9, 90, 0x3f5f92], ['dresser', 13.7, 3.75, 0], ['rug', 10.4, 5.3, 0, 0xb09a6a], ['chest', 8.3, 6.6, 0],
+      ['fireplace', -11.5, 0.9, 90], ['rug', -8.6, 0.9, 90, 0x8a3a32], ['couch', -6.2, 0.9, -90, 0x4f6a8a], ['armchair', -8.6, -3.4, 0, 0x7a5a3a],
+      ['table', -0.5, 2.2, 0], ['counter', 0.5, -4.4, 0, 4.0], ['stove', -2.2, -4.4, 0], ['fridge', 11.5, -1.5, -90],
+      ['shelf', -4.6, -4.55, 0], ['rug', 5.2, -3.2, 0, 0x6a7a4a],
+      ['bed', 14.8, 7.6, 90, 0x3f5f92], ['dresser', 15.9, 4.6, 0], ['rug', 12.4, 6.8, 0, 0xb09a6a], ['chest', 8.9, 8.6, 0],
     ],
   },
   bunkhouse: {
@@ -37,26 +37,26 @@ const BUILDINGS = {
   },
   shop: {
     enclosed: true, floor: 0x9a968e,
-    rooms: [[0, 0, 3.65, 5.05]],
-    doors: [[-0.45, 5.05, 'x', 1.35]],                               // the two sliding doors
+    rooms: [[0, 0, 4.7, 6.1]],
+    doors: [[-0.8, 6.1, 'x', 1.8]],                                  // the two sliding doors
     furniture: [
-      ['boat', -1.5, -1.2, 0], ['workbench', 2.75, -2.6, -90], ['shelf', 0.6, -4.45, 0], ['shelf', -1.8, -4.45, 0],
-      ['barrel', 2.8, 0.3, 0], ['barrel', 2.8, 1.2, 0], ['canoe', 2.5, 3.0, 0], ['toolwall', 2.95, -0.9, -90],
+      ['boat', -1.9, -1.5, 0], ['workbench', 3.8, -3.1, -90], ['shelf', 0.8, -5.5, 0], ['shelf', -2.3, -5.5, 0],
+      ['barrel', 3.9, 0.4, 0], ['barrel', 3.9, 1.5, 0], ['canoe', 3.5, 3.6, 0], ['toolwall', 4.0, -1.1, -90],
     ],
   },
   adamhouse: {
     enclosed: true, floor: 0xa89878,
-    rooms: [[0, 0, 8.0, 3.0]],
-    doors: [[-1.5, 3.0, 'x', 0.8]],
+    rooms: [[0, 0, 10.2, 3.6]],
+    doors: [[-2.0, 3.6, 'x', 0.8]],
     furniture: [
-      ['couch', -4.6, -1.9, 0, 0x7a4a3a], ['tv', -4.6, 2.0, 180], ['rug', -4.6, 0.1, 0, 0x4a5a7a],
-      ['counter', 2.2, -2.15, 0, 2.6], ['stove', 0.3, -2.15, 0], ['fridge', 4.2, -2.0, 0], ['table', 1.8, 0.9, 0],
-      ['bed', 6.3, -0.4, 90, 0x8a3a32], ['dresser', 6.8, 2.1, 180],
+      ['couch', -5.9, -2.4, 0, 0x7a4a3a], ['tv', -5.9, 2.6, 180], ['rug', -5.9, 0.1, 0, 0x4a5a7a],
+      ['counter', 2.8, -2.75, 0, 2.6], ['stove', 0.4, -2.75, 0], ['fridge', 5.4, -2.6, 0], ['table', 2.3, 1.1, 0],
+      ['bed', 8.0, -0.5, 90, 0x8a3a32], ['dresser', 8.7, 2.6, 180],
     ],
   },
-  carport: { enclosed: false, rooms: [[0, 0, 3.1, 3.37]] },
-  eqshed: { enclosed: false, rooms: [[0, 0, 6.3, 3.15]] },
-  barn: { enclosed: false, rooms: [[0, 0, 3.85, 9.95]] },
+  carport: { enclosed: false, rooms: [[0, 0, 3.25, 3.8]] },
+  eqshed: { enclosed: false, rooms: [[0, 0, 9.3, 3.55]] },
+  barn: { enclosed: false, rooms: [[0, 0, 4.9, 12.5]] },
 };
 
 /* Things indoors you can use: what the click does and what it says. */

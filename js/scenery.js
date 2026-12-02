@@ -56,7 +56,7 @@ export function buildScenery(scene) {
   const blade = (x, z, h, lean) => tint(new THREE.ConeGeometry(0.07, h, 3).translate(0, h / 2, 0).rotateZ(lean).translate(x, 0, z), 0xffffff);
   const tuft = merge([blade(0, 0, 0.55, 0.15), blade(0.12, 0.06, 0.4, -0.3), blade(-0.1, 0.08, 0.45, 0.4), blade(0.02, -0.12, 0.35, -0.1)]);
   const tufts = [];
-  for (let i = 0; i < 60000 && tufts.length < 14000; i++) {
+  for (let i = 0; i < 120000 && tufts.length < 24000; i++) {
     const x = between(8, W - 8), z = between(8, H - 8);
     if (zoneAt(x, z) !== 0 || !tileFree(x, z) || inBuilding(x, z)) continue;
     landColour(x, z, c);
@@ -71,7 +71,7 @@ export function buildScenery(scene) {
                        tint(new THREE.OctahedronGeometry(0.1).translate(0, 0.34, 0), 0xffffff)]);
   const petals = [0xf2d23c, 0xf4f0e6, 0xe2572c, 0x8a6ac8, 0xf2d23c];
   const flowers = [];
-  for (let patch = 0; patch < 420; patch++) {
+  for (let patch = 0; patch < 900; patch++) {
     const px = between(10, W - 10), pz = between(10, H - 10);
     if (zoneAt(px, pz) !== 0) continue;
     const colour = new THREE.Color(petals[Math.floor(rnd() * petals.length)]);
@@ -101,7 +101,7 @@ export function buildScenery(scene) {
       if (zone >= 10) {
         // a pond cell next to dry land gets lily pads
         const shore = [zoneOfCell(cx + 1, cz), zoneOfCell(cx - 1, cz), zoneOfCell(cx, cz + 1), zoneOfCell(cx, cz - 1)].some(n => n < 10);
-        if (zone === 12 && shore) {
+        if (zone >= 10 + world.firstPond && shore) {
           for (let n = 0; n < 2; n++) {
             const x = x0 + between(0, 4), z = z0 + between(0, 4);
             if (isWater(x, z)) pads.push({ x, y: waterLevel(x, z) + 0.03, z, scale: between(0.7, 1.3), turn: rnd() * 6.28 });
@@ -111,7 +111,7 @@ export function buildScenery(scene) {
       }
       const beside = [zoneOfCell(cx + 1, cz), zoneOfCell(cx - 1, cz), zoneOfCell(cx, cz + 1), zoneOfCell(cx, cz - 1)].filter(n => n >= 10);
       if (!beside.length) continue;
-      const pond = beside.includes(12);
+      const pond = beside.some(n => n >= 10 + world.firstPond);
       for (let n = 0; n < (pond ? 3 : 2); n++) {
         const x = x0 + between(0, 4), z = z0 + between(0, 4);
         if (isWater(x, z) || !nearWater(x, z, 2.5)) continue;
@@ -124,9 +124,9 @@ export function buildScenery(scene) {
     }
   }
   // a scatter of rocks on the steep wooded hills too
-  for (let i = 0; i < 4000 && rocks.length < 900; i++) {
+  for (let i = 0; i < 9000 && rocks.length < 1800; i++) {
     const x = between(8, W - 8), z = between(8, H - 8), y = ground(x, z);
-    if (y < 14 || !tileFree(x, z)) continue;
+    if (y < 24 || !tileFree(x, z)) continue;
     const g = between(0.45, 0.66);
     rocks.push({ x, y: y + 0.05, z, scale: between(0.6, 2.2), turn: rnd() * 6.28, colour: new THREE.Color(g, g * 0.97, g * 0.92) });
   }
@@ -139,11 +139,11 @@ export function buildScenery(scene) {
                         tint(new THREE.CylinderGeometry(0.07, 0.09, 0.9, 5).rotateX(0.9).translate(0.6, 0.5, 0.2), 0x5a4430)]);
   const fernGeo = merge([0, 1, 2, 3, 4].map(k => tint(new THREE.ConeGeometry(0.12, 0.7, 3).translate(0, 0.35, 0).rotateZ(0.9).rotateY(k * 1.256), 0x3f7a3a)));
   const logs = [], ferns = [];
-  for (let i = 0; i < 30000 && (logs.length < 260 || ferns.length < 2600); i++) {
+  for (let i = 0; i < 70000 && (logs.length < 520 || ferns.length < 5000); i++) {
     const x = between(8, W - 8), z = between(8, H - 8), zone = zoneAt(x, z);
     if ((zone !== 1 && zone !== 2) || !tileFree(x, z)) continue;
-    if (logs.length < 260 && rnd() < 0.12) logs.push({ x, y: ground(x, z), z, scale: between(0.7, 1.3), turn: rnd() * 6.28 });
-    else if (ferns.length < 2600) { const k = between(0.8, 1.15); ferns.push({ x, y: ground(x, z), z, scale: between(0.7, 1.4), turn: rnd() * 6.28, colour: new THREE.Color(k, k, k) }); }
+    if (logs.length < 520 && rnd() < 0.12) logs.push({ x, y: ground(x, z), z, scale: between(0.7, 1.3), turn: rnd() * 6.28 });
+    else if (ferns.length < 5000) { const k = between(0.8, 1.15); ferns.push({ x, y: ground(x, z), z, scale: between(0.7, 1.4), turn: rnd() * 6.28, colour: new THREE.Color(k, k, k) }); }
   }
   scatter(scene, logGeo, lit, logs);
   scatter(scene, fernGeo, lit, ferns);
