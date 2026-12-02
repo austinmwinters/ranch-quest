@@ -25,7 +25,7 @@ const BUILDINGS = {
   house: {
     enclosed: true, floor: 0xb08a5c, plan: true,
     rooms: [
-      [-10.75, -3.96, 1.65, 1.34, 'bathroom'], [-10.75, -1.585, 1.65, 1.035, 'bathroom'], [-9.9, 0.65, 2.5, 1.2, 'west bedroom'],
+      [-10.75, -3.96, 1.65, 1.34, 'bathroom'], [-10.75, -1.585, 1.65, 1.035, 'bathroom'], [-9.9, 0.65, 2.5, 1.2, 'west bedroom', 0x27408e],
       [-7.38, -3.575, 1.72, 1.725, 'bedroom', 0xa08a66], [-7.38, -1.2, 1.72, 0.65, 'hall'],
       [-1.935, -2.925, 3.725, 2.375, 'kitchen'], [3.295, -2.925, 1.505, 2.375, 'mudroom'], [8.6, -2.925, 3.8, 2.375, 'screened porch'],
       [0.42, 2.375, 7.82, 2.925, 'living room'], [-8.18, 3.575, 0.78, 1.725, 'living room'],
@@ -58,7 +58,9 @@ const BUILDINGS = {
       // 9, from the photo looking south: a double bed with its headboard on the south wall, a plaid blanket and
       // the black granny-square afghan, a nightstand and lamp each side, tan carpet
       ['quiltbed', -7.2, -3.0, 180], ['nightstand', -8.45, -2.25, 180, 'tall'], ['nightstand', -6.1, -2.25, 180],
-      ['bed', -11.25, 0.05, 90, 0x8a3a32], ['bed', -9.0, 1.2, 90, 0x8a3a32],
+      // the south-west bedroom, from the photo looking west: two twin beds with bookcase headboards on the west
+      // wall and crimson comforters, a cedar chest with two grey cushions between them under the window, blue carpet
+      ['bookbed', -11.3, -0.07, 90], ['bookbed', -11.3, 1.37, 90], ['cushionchest', -12.05, 0.65, 90],
       // 4, from the photo looking north: two twin beds with their heads on the north wall, red spreads, a folded
       // patchwork quilt across the foot of each, a white wicker table and lamp between, a white bookshelf on the
       // west wall, a wood floor
@@ -109,6 +111,8 @@ const USES = {
   bed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'Quilt-covered and inviting.' },
   quiltbed: { name: 'Bed', verb: 'Sleep in', rest: true, examine: 'A wooden bed with turned posts, a plaid blanket, and a granny-square afghan somebody crocheted a long time ago.' },
   redbed: { name: 'Twin bed', verb: 'Sleep in', rest: true, examine: 'A twin bed with a red spread and a hand-pieced star quilt folded across the foot.' },
+  bookbed: { name: 'Twin bed', verb: 'Sleep in', rest: true, examine: 'A twin bed with a crimson comforter and a bookcase headboard.' },
+  cushionchest: { name: 'Cedar chest', examine: 'Knotty red cedar, with two gingham chair cushions stacked on the lid.' },
   bunk: { name: 'Bunk bed', verb: 'Rest on', rest: true, examine: 'Every kid on the ranch has fallen out of the top bunk.' },
   fireplace: { name: 'Fireplace', examine: 'River stone, laid by hand.' },
   boat: { name: 'Flat-bottom boat', examine: 'An aluminium jon boat on its trailer.' },
@@ -148,6 +152,13 @@ function furniture(kind, extra) {
     const patch = extra === 'muted' ? [0xc86a5a, 0x6aa8c0, 0xb8a890, 0x9a7a6a] : [0xe8482e, 0xf29a2a, 0x3aa87a, 0x4a9ad0, 0xe870a0, 0xe8c83a];
     for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++)
       add(box(0.15, 0.02, 0.15, patch[(r * 3 + c) % patch.length], -0.36 + c * 0.24, 0.6, 0.31 + r * 0.27));
+  } else if (kind === 'bookbed') {         // twin bed: crimson comforter and pillow, bookcase headboard
+    add(box(0.9, 0.28, 2.0, 0x6a4a34, 0, 0.14, 0), box(0.94, 0.3, 1.9, 0xa8203c, 0, 0.42, 0.05), box(0.94, 0.3, 0.05, 0xa8203c, 0, 0.36, 1.0),
+        box(0.56, 0.13, 0.36, 0xb42844, 0, 0.62, -0.62),
+        box(0.94, 0.95, 0.22, 0x8a5a34, 0, 0.475, -1.0), box(0.8, 0.22, 0.05, 0x3a2a1e, 0, 0.74, -0.88), box(0.98, 0.04, 0.26, 0x7a4e2c, 0, 0.97, -1.0));
+  } else if (kind === 'cushionchest') {    // small cedar chest with two grey cushions on top
+    add(box(0.5, 0.42, 0.5, 0xb26a3a, 0, 0.21, 0), box(0.54, 0.05, 0.54, 0x9a5a30, 0, 0.445, 0),
+        box(0.4, 0.09, 0.4, 0x9aa0a8, 0, 0.52, 0), box(0.38, 0.09, 0.38, 0xa8aeb6, 0.02, 0.61, 0.02));
   } else if (kind === 'nightstand') {      // a little table with a lamp: painted, or white wicker
     const paint = extra === 'wicker' ? 0xf0ece0 : 0xb8ae98, legs = extra === 'wicker' ? 0xe4dfd0 : 0xa89e88, tall = extra === 'tall';
     add(box(0.55, 0.06, 0.45, paint, 0, 0.62, 0), box(0.5, 0.04, 0.4, paint, 0, 0.2, 0));
