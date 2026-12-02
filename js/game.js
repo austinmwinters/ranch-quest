@@ -10,7 +10,7 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, findPath, nearestFree,
-         tileFree, computeReach, blockTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
+         tileFree, computeReach, blockTile, openTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
@@ -24,6 +24,7 @@ const MAP_VERSION = 3;                 // 2 = true-size map (1.52 m per aerial p
 const PX = 1.52;                       // far-away spots below were read off the aerial photo, in pixels
 const DONE = 100;                      // quest stage meaning "finished"
 const WALK_SPEED = 4.6, RUN_SPEED = 8.2;  // metres per second
+const TRUCK_SPEED = 20;                  // about 45 miles an hour
 const rand = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -391,6 +392,49 @@ function populate() {
   }
 }
 
+/* ---------------------------------------------------------------- the truck
+ * The white pickup by the carport can be driven. Click it and choose Drive;
+ * then click anywhere (or on the map) to drive there. You get out by pressing
+ * E or the Get out button, and automatically when you go to do something on
+ * foot. The truck stays wherever you leave it. */
+let truck = null, driving = false;
+function makeTruck() {
+  const i = world.props.findIndex(p => p.type === 'truck_white');
+  if (i < 0) return;
+  const p = world.props[i], mesh = world.propMesh[i];
+  if (mesh.walls) mesh.walls.visible = false;                 // the parked one becomes the one you drive
+  if (mesh.roof) mesh.roof.visible = false;
+  for (let dx = -3; dx <= 3; dx++) for (let dz = -3; dz <= 3; dz++) openTile(p.x + dx, p.z + dz);
+  const at = state.truck || { x: p.x, z: p.z, turn: p.yaw };
+  truck = { type: 'thing', name: 'White truck', x: at.x, z: at.z, r: 2.2, h: 1.9, reach: 4.2, model: M.makeTruck(),
+            examine: "Granddad's white pickup. The keys are always in it." };
+  truck.use = { label: 'Drive', fn: () => getIn() };
+  truck.model.rotation.y = at.turn;
+  addEnt(truck);
+}
+function getIn() {
+  if (driving || !truck) return;
+  stopAll();
+  driving = true;
+  player.x = truck.x; player.z = truck.z; player.y = standY(player.x, player.z);
+  player.model.visible = false;
+  document.getElementById('getout').classList.remove('hidden');
+  UI.log('You climb in. Click where you want to go. Press E to get out.');
+}
+function getOut() {
+  if (!driving) return;
+  driving = false;
+  player.path = null;
+  const turn = truck.model.rotation.y;                        // step out of the driver's door
+  const side = nearestFree(truck.x + Math.cos(turn) * 2.2, truck.z - Math.sin(turn) * 2.2, 8) || { x: truck.x, z: truck.z };
+  player.x = side.x; player.z = side.z; player.y = standY(player.x, player.z);
+  player.model.visible = true;
+  state.truck = { x: truck.x, z: truck.z, turn };
+  document.getElementById('getout').classList.add('hidden');
+  saveState();
+}
+document.getElementById('getout').addEventListener('click', getOut);
+
 /* ---------------------------------------------------------------- gates
  * Red pipe gates in the fences. Click one to swing it open or shut. A shut
  * gate is solid, like the fence either side of it. */
@@ -576,7 +620,7 @@ canvas.addEventListener('wheel', (e) => {
   cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0022), 7, 90);
   cam.yaw -= e.deltaX * 0.003;
 }, { passive: false });
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r' && !creating) toggleRun(); if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r' && !creating) toggleRun(); if (e.key.toLowerCase() === 'e' && !creating) getOut(); if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
 document.getElementById('compass').addEventListener('click', () => { cam.yaw = -5 * Math.PI / 180; });   // face true north
@@ -611,6 +655,7 @@ function walkTo(x, z) {
 /* Walk up to something (within `reach` metres), then do `fn`. */
 function approach(t, reach, fn) {
   stopAll();
+  if (driving && t !== truck) { const act = fn; fn = () => { getOut(); act(); }; reach += 2.5; }      // drive up, then get out to do it
   showMarker(t.x, t.z, t.y);
   if (t.type === 'mob' || t.type === 'dog') { player.chase = { t, reach, fn, repath: 0 }; return; }
   if (dist(player, t) <= reach) { face(player, t.x, t.z); fn(); return; }
@@ -647,9 +692,15 @@ function updatePlayer(dt) {
       if (path) { player.path = path; player.pi = 1; } else { player.chase = null; UI.log("You can't reach that."); }
     }
   }
-  const walking = followPath(player, state.run ? RUN_SPEED : WALK_SPEED, dt);
-  indoors = updateInteriors(player);
-  updateEnergy(dt, walking);
+  const walking = followPath(player, driving ? TRUCK_SPEED : state.run ? RUN_SPEED : WALK_SPEED, dt);
+  if (driving) {                                              // the truck goes where you go
+    truck.x = player.x; truck.z = player.z; truck.y = player.y;
+    truck.model.position.set(truck.x, truck.y, truck.z);
+    truck.model.rotation.y = player.model.rotation.y;
+    if (walking) for (const w of truck.model.userData.wheels) w.rotation.x += dt * TRUCK_SPEED / 0.42;
+  }
+  indoors = driving ? -1 : updateInteriors(player);
+  updateEnergy(dt, walking && !driving);
   if (!walking && player.onArrive) { const fn = player.onArrive; player.onArrive = null; fn(); }
   if (!walking && !player.chase) marker.visible = marker.visible && (player.activity || player.fighting) ? true : false;
 
@@ -1290,6 +1341,7 @@ async function start() {
   mapBase = minimapImage();
   populate();
   buildScenery(scene);
+  makeTruck();
   makeGates();                               // after everything is placed, so shut gates don't strand anything
 
   const p = nearestFree(state.x, state.z) || START;

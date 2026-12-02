@@ -283,6 +283,22 @@ export function makeGate() {
   return g;
 }
 
+/* A pickup truck you can drive. Its front faces +z. userData.wheels spin. */
+export function makeTruck(paint = 0xecece8) {
+  const g = new THREE.Group(), wheels = [];
+  g.add(box(2.0, 0.65, 5.4, paint, 0, 0.78, 0), box(1.9, 0.7, 2.0, paint, 0, 1.45, 0.5), box(1.94, 0.42, 1.6, 0x46607a, 0, 1.5, 0.5),
+        box(1.8, 0.35, 0.1, paint, 0, 1.25, -2.65), box(1.7, 0.05, 2.0, 0x55555a, 0, 1.0, -1.6),
+        box(0.4, 0.2, 0.08, 0xfff2c0, 0.65, 0.85, 2.72), box(0.4, 0.2, 0.08, 0xfff2c0, -0.65, 0.85, 2.72),
+        box(2.05, 0.18, 0.2, 0x8a8a8e, 0, 0.5, 2.72), box(2.05, 0.18, 0.2, 0x8a8a8e, 0, 0.5, -2.72));
+  for (const sx of [1, -1]) for (const sz of [1.7, -1.7]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10).rotateZ(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x1e1e22 }));
+    w.position.set(sx * 0.95, 0.42, sz);
+    wheels.push(w); g.add(w);
+  }
+  g.userData.wheels = wheels;
+  return g;
+}
+
 export function makeMarker() {
   const m = new THREE.Mesh(new THREE.RingGeometry(0.35, 0.5, 20),
     new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, side: THREE.DoubleSide, depthWrite: false }));

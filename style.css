@@ -156,3 +156,7 @@ svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-s
 /* a slightly wider side panel so skill names fit in two columns */
 #side { width: 244px; }
 #minimap { width: 100%; box-sizing: border-box; }
+
+/* shown while you are driving the truck */
+#getout { padding: 5px 10px; font-size: 13px; background: var(--gold); color: var(--ink); border: 2px solid var(--edge); border-radius: 6px; cursor: pointer; }
+#getout.hidden { display: none; }
