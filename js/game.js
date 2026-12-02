@@ -182,7 +182,7 @@ renderer.localClippingEnabled = true;       // lets a building's walls be cut do
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb2d0e4);
 scene.fog = new THREE.Fog(0xb2d0e4, 150, 620);
-const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 1200);
+const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 760);    // nothing shows through the haze beyond this
 scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9478, 2.1));
 const sun = new THREE.DirectionalLight(0xfff4dc, 1.6);
 sun.position.set(-0.63, 1.0, 0.77);        // from the south-west, like the land's baked light
@@ -277,6 +277,7 @@ const SPOTS = [  // centre x, z, search radius, how many, fish, label
   [625, 330, 34, 3, ['bluegill', 'bass'], 'mark'], [470, 40, 46, 3, ['bluegill', 'bass'], '5acre'],
   [355, 48, 28, 2, ['bluegill', 'perch'], 'noname'], [118, 128, 26, 2, ['perch', 'catfish', 'gar'], 'landing'],
   [385, 335, 34, 2, ['perch', 'catfish', 'gar'], 'pool'],
+  [941, 1003, 40, 2, ['catfish', 'gar', 'bass'], 'bend'], [945, 500, 40, 2, ['perch', 'catfish'], 'east'],
 ];
 const ROCKS = [[388, 302, 'stone'], [396, 298, 'stone'], [352, 306, 'stone'], [124, 140, 'stone'],
                [636, 92, 'iron_ore'], [662, 84, 'iron_ore'], [628, 74, 'iron_ore'], [668, 58, 'iron_ore']];
@@ -293,6 +294,12 @@ const SPAWNS = [ // kind, centre x, z, radius, how many
   ['bobcat', 700, 200, 50, 2], ['bobcat', 600, 60, 35, 1], ['bobcat', 730, 330, 40, 2],
   ['bear', 640, 80, 5, 1],
   ['otter', 112, 124, 12, 2], ['otter', 372, 334, 12, 2],
+  // the land east and south, inside and around the big loop of the river
+  ['deer', 1100, 1050, 120, 4, 'metres'], ['deer', 760, 1450, 90, 3, 'metres'], ['turkey', 560, 1050, 90, 3, 'metres'],
+  ['cottontail', 1050, 950, 80, 4, 'metres'], ['armadillo', 500, 900, 80, 3, 'metres'], ['raccoon', 900, 1250, 70, 3, 'metres'],
+  ['copperhead', 700, 1200, 60, 2, 'metres'], ['cottonmouth', 1430, 1480, 30, 2, 'metres'], ['otter', 1440, 1520, 15, 2, 'metres'],
+  ['coyote', 300, 1300, 120, 3, 'metres'], ['coyote', 1450, 250, 90, 2, 'metres'], ['bobcat', 250, 1500, 90, 2, 'metres'],
+  ['eagle', 1300, 1000, 1, 1, 'metres'],
   ['goat', 538.7, 362.5, 4, 3, 'metres'], ['kid', 537.5, 362, 3.5, 2, 'metres'],     // the goat pen by the old barn
   ['eagle', 470, 40, 1, 1], ['eagle', 250, 330, 1, 1], ['eagle', 625, 330, 1, 1],
 ];

@@ -164,7 +164,7 @@ export const SHOP = [
 export const PLACES = [
   ['The Compound', 525, 400, 75], ['The Dam', 564, 480, 22], ['The Pecan Orchard', 258, 175, 84],
   ["Mark's Pond", 950, 502, 49], ['The 5-Acre Pond', 714, 61, 61], ['The Pond With No Name', 540, 73, 40],
-  ['The Prettiest Place in Oklahoma', 996, 94, 33],
+  ['The Prettiest Place in Oklahoma', 996, 94, 33], ['The River Bend', 1430, 1525, 70],
 ];
 
 export const QUEST_NAMES = {

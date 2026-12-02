@@ -351,7 +351,7 @@ function treeModels() {
   ];
 }
 
-let treeMeshes = [], stumpMesh = null;
+const BATCH = 160;                     // metres: size of one batch of trees
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -363,11 +363,10 @@ function treeMatrix(t, scale) {
 /* Show a tree standing, or as a stump after it has been cut down. */
 export function setTreeAlive(t, alive) {
   t.alive = alive;
-  const mesh = treeMeshes[t.kind];
-  mesh.setMatrixAt(t.slot, treeMatrix(t, alive ? t.height : 0));
-  mesh.instanceMatrix.needsUpdate = true;
-  stumpMesh.setMatrixAt(t.id, treeMatrix(t, alive ? 0 : 1));
-  stumpMesh.instanceMatrix.needsUpdate = true;
+  t.mesh.setMatrixAt(t.slot, treeMatrix(t, alive ? t.height : 0));
+  t.mesh.instanceMatrix.needsUpdate = true;
+  t.stumps.setMatrixAt(t.slot, treeMatrix(t, alive ? 0 : 1));
+  t.stumps.instanceMatrix.needsUpdate = true;
 }
 
 export function buildScene(scene) {
@@ -453,23 +452,29 @@ export function buildScene(scene) {
   const models = treeModels();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const shade = new THREE.Color();
-  for (let kind = 0; kind < 5; kind++) {
-    const list = world.treeList.filter(t => t.kind === kind);
-    const mesh = new THREE.InstancedMesh(models[kind], mat, list.length);
+  // The ranch has tens of thousands of trees. They are drawn in batches, one
+  // per kind of tree per 160 m square, so the graphics card can skip every
+  // batch that is behind the camera or lost in the haze.
+  const stumpGeo = tint(new THREE.CylinderGeometry(0.3, 0.38, 0.6, 6).translate(0, 0.3, 0), 0x6e553f);
+  const batches = new Map();
+  for (const t of world.treeList) {
+    const key = t.kind + ':' + Math.floor(t.x / BATCH) + ':' + Math.floor(t.z / BATCH);
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(t);
+  }
+  for (const list of batches.values()) {
+    const mesh = new THREE.InstancedMesh(models[list[0].kind], mat, list.length);
+    const stumps = new THREE.InstancedMesh(stumpGeo, mat, list.length);
     list.forEach((t, slot) => {
-      t.slot = slot;
+      t.slot = slot; t.mesh = mesh; t.stumps = stumps;
       mesh.setMatrixAt(slot, treeMatrix(t, t.height));
       mesh.setColorAt(slot, shade.setRGB(t.shade, t.shade, t.shade));
+      stumps.setMatrixAt(slot, treeMatrix(t, 0));
     });
-    mesh.frustumCulled = false;
-    treeMeshes[kind] = mesh;
-    scene.add(mesh);
+    mesh.computeBoundingSphere();
+    stumps.boundingSphere = mesh.boundingSphere.clone();
+    scene.add(mesh, stumps);
   }
-  const stumpGeo = tint(new THREE.CylinderGeometry(0.3, 0.38, 0.6, 6).translate(0, 0.3, 0), 0x6e553f);
-  stumpMesh = new THREE.InstancedMesh(stumpGeo, mat, world.treeList.length);
-  for (const t of world.treeList) stumpMesh.setMatrixAt(t.id, treeMatrix(t, 0));
-  stumpMesh.frustumCulled = false;
-  scene.add(stumpMesh);
 
   return { waterMat };
 }

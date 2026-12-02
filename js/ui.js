@@ -340,7 +340,10 @@ export const UI = {
   /* -------------------------------------------------------------- map */
   minimap(base, dots, player, scale) {
     const c = $('minimap'), ctx = c.getContext('2d');
-    if (c.width !== base.width || c.height !== base.height) { c.width = base.width; c.height = base.height; }   // always the whole ranch
+    if (c.width !== base.width || c.height !== base.height) {               // always the whole ranch, in its true shape
+      c.width = base.width; c.height = base.height;
+      c.style.height = Math.round(c.clientWidth * base.height / base.width) + 'px';
+    }
     ctx.drawImage(base, 0, 0);
     for (const d of dots) {
       ctx.fillStyle = d.colour;
