@@ -182,7 +182,7 @@ export function setAfloat(on) {
       const { w, h } = nav, b = new Uint8Array(w * h);
       for (let tz = 0; tz < h; tz++) for (let tx = 0; tx < w; tx++) {
         const x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
-        b[tz * w + tx] = (waterLevel(x, z) - ground(x, z) > 0.3 && !onDam(x, z, 2.5) && !onBridge(x, z, 1.2)) ? 0 : 1;
+        b[tz * w + tx] = waterLevel(x, z) - ground(x, z) > 0.3 ? 0 : 1;      // (a canoe slides over the low dam and ducks under the bridge)
       }
       waterNav = { blocked: b, reach: new Uint8Array(w * h) };
     }
@@ -215,7 +215,7 @@ export function nearestWater(x, z, r) {
   for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
     const px = x + dx, pz = z + dz, d = dx * dx + dz * dz;
     if (d > r * r || d >= bestD) continue;
-    if (waterLevel(px, pz) - ground(px, pz) > 0.45 && !onDam(px, pz, 2.5) && !onBridge(px, pz, 1.2)) { bestD = d; best = { x: Math.floor(px) + 0.5, z: Math.floor(pz) + 0.5 }; }
+    if (waterLevel(px, pz) - ground(px, pz) > 0.45) { bestD = d; best = { x: Math.floor(px) + 0.5, z: Math.floor(pz) + 0.5 }; }
   }
   return best;
 }

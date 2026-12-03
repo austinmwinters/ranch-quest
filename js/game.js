@@ -311,7 +311,8 @@ function dropLoot(id, n, x, z) {
 }
 
 /* --------------------------------------------------------- populate */
-const NANA = { x: 571, z: 444 + NORTH }, DELL = { x: 512, z: 404 + NORTH };
+const NANA = { x: 565.9, z: 429.8 + NORTH };     // in the kitchen
+const DELL = { x: 512, z: 404 + NORTH };
 const DIG = { x: 290, z: 256 + NORTH };       // the dig site. An invented spot for the game, not a place anything was really found.
 const NPCS = [
   { id: 'granddad', name: 'Granddad', x: 569.5, z: 424.5 + NORTH, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
@@ -1581,7 +1582,7 @@ Object.assign(QUESTS, {
     ready: () => countItem('firefly') >= 10,
     finish() { removeItem('firefly', countItem('firefly')); give('pie', 3); give('coins', 40); addXp('Foraging', 150); },
     done: "Oh, look at them go. That is just how I remember it. We will let them out in the morning. Now, you take this pie, and don't tell your granddad there was a second one.",
-    journal: (s) => s === DONE ? "You filled Nana's jar with fireflies." : s ? `Catch 10 fireflies after dark and bring them to Nana. You have ${Math.min(10, countItem('firefly'))}.` : 'Nana, on the south side of the house, remembers how the children used to light their rooms.',
+    journal: (s) => s === DONE ? "You filled Nana's jar with fireflies." : s ? `Catch 10 fireflies after dark and bring them to Nana. You have ${Math.min(10, countItem('firefly'))}.` : 'Nana, in the kitchen of the main house, remembers how the children used to light their rooms.',
   },
   hunt: {
     npc: 'dell',
@@ -1638,7 +1639,7 @@ function talkTo(npc) {
     opts.push({ label: 'Anything else need doing?', fn: () => UI.dialog(npc.name, next[1].offer, [{ label: next[1].accept, fn: () => setStage(next[0], 1) }, { label: 'Not right now.' }]) });
   }
   if (npc.id === 'adam') opts.push({ label: "Let's see what you've got.", fn: () => UI.openShop(SHOP) });
-  if (npc.id === 'nana' && !isNight()) opts.push({ label: 'Sit on the porch with Nana until dark.', fn: () => { state.clock = 0.795; litAs = -1; UI.banner('Dusk', 'The fireflies are coming up'); UI.log('You sit and talk while the light goes. The first fireflies rise out of the grass.'); } });
+  if (npc.id === 'nana' && !isNight()) opts.push({ label: 'Sit at the kitchen table with Nana until dark.', fn: () => { state.clock = 0.795; litAs = -1; UI.banner('Dusk', 'The fireflies are coming up'); UI.log('You sit and talk while the light goes. The first fireflies rise out of the grass.'); } });
   // lost the thing they gave you? they have another
   if (npc.id === 'dell' && stage('hunt') > 0 && !countItem('bow') && state.gear.weapon !== 'bow') { give('bow'); words = "Lost the bow? I made a spare. Look after this one."; refresh(); }
   if (npc.id === 'wren' && stage('dig') > 0 && toolBonus('dig') < 0) { give('trowel'); words = "No trowel? Here, I always pack extra."; refresh(); }
