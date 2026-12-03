@@ -1382,7 +1382,7 @@ function frame(now) {
   if (++hoverTick % 4 === 0 && !creating) updateHover();
 
   marker.scale.setScalar(1 + Math.sin(time * 6) * 0.12);
-  if (waterMat) waterMat.opacity = 0.88 + Math.sin(time * 1.3) * 0.04;
+  if (waterMat) { waterMat.opacity = 0.96 + Math.sin(time * 1.3) * 0.04; waterMat.map.offset.set(time * 0.035 + Math.sin(time * 0.4) * 0.02, time * 0.05); }   // the current
   updateCamera();
 
   for (let i = floats.length - 1; i >= 0; i--) {

@@ -41,6 +41,24 @@ export async function loadWorld() {
     addTree(d.pecans[i], d.pecans[i + 1], PECAN, d.pecans[i + 2], 0.42, 0.9 + 0.05 * (i % 5));
   }
   buildNav();
+
+  // The ground picture (2 pixels per metre): roads, pasture, pine straw, rock...
+  // A half-size copy is kept so the game can ask "what colour is the ground here?"
+  const img = new Image();
+  img.src = 'data/ground.jpg';
+  await img.decode();
+  world.groundImage = img;
+  const c = document.createElement('canvas');
+  c.width = world.sizeX; c.height = world.sizeZ;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  world.groundPix = ctx.getImageData(0, 0, c.width, c.height).data;
+}
+
+/* The colour of the ground at a spot, as red, green, blue from 0 to 1. */
+export function groundColour(x, z, out) {
+  const i = (clamp(Math.floor(z), 0, world.sizeZ - 1) * world.sizeX + clamp(Math.floor(x), 0, world.sizeX - 1)) * 4, p = world.groundPix;
+  return out.setRGB(p[i] / 255 * 0.8, p[i + 1] / 255 * 0.8, p[i + 2] / 255 * 0.8);
 }
 
 function addTree(x, z, kind, height, trunk, shade) {
@@ -357,18 +375,53 @@ export function merge(geos) {
   return out;
 }
 
-const cone = (r, h, y, hex) => tint(new THREE.ConeGeometry(r, h, 6).translate(0, y + h / 2, 0), hex);
-const blob = (r, halfH, y, hex) => tint(new THREE.SphereGeometry(1, 6, 4).scale(r, halfH, r).translate(0, y, 0), hex);
-const trunk = (halfW, h) => tint(new THREE.BoxGeometry(halfW * 2, h, halfW * 2).translate(0, h / 2, 0), 0x5c4838);
+const BARK = 0x5a4636, PINE_BARK = 0x6b4a36;
+const cone = (r, h, y, hex, x = 0, z = 0) => tint(new THREE.ConeGeometry(r, h, 7).translate(x, y + h / 2, z), hex);
+/* A lumpy ball of leaves: `r` wide, `halfH` tall, centred at (x, y, z). */
+const lump = (r, halfH, x, y, z, hex, turn = 0) =>
+  tint(new THREE.IcosahedronGeometry(1, 0).rotateY(turn).rotateX(turn * 0.7).scale(r, halfH, r).translate(x, y, z), hex);
+/* A trunk that narrows towards the top. */
+const trunk = (r0, r1, h, hex = BARK) => tint(new THREE.CylinderGeometry(r1, r0, h, 6, 1, true).translate(0, h / 2, 0), hex);
+/* A bough leaning out from the trunk, so a crown is seen to be held up by something. */
+const bough = (y, len, turn, hex = BARK) =>
+  tint(new THREE.CylinderGeometry(0.006, 0.011, len, 4, 1, true).translate(0, len / 2, 0).rotateZ(-0.9).rotateY(turn).translate(0, y, 0), hex);
 
-/* One model per kind of tree, 1 unit tall; each tree is a scaled copy. */
+/* Two shapes for each kind of tree, each 1 unit tall; every tree in the game
+ * is a copy of one of them, stretched to its real height. */
 function treeModels() {
+  const P1 = 0x2f5a3a, P2 = 0x386843, P3 = 0x274e33;          // pine greens
+  const O1 = 0x4a7f3a, O2 = 0x3d6e33, O3 = 0x5a8f42;          // hardwood greens
+  const C1 = 0x2a5236, C2 = 0x224630;                         // cedar
+  const K1 = 0x5b9040, K2 = 0x4c8038, K3 = 0x69a048;          // pecan
   return [
-    merge([trunk(0.018, 0.7), cone(0.26, 0.30, 0.48, 0x2c5c38), cone(0.20, 0.34, 0.66, 0x316640)]),  // pine
-    merge([trunk(0.026, 0.5), blob(0.34, 0.32, 0.68, 0x467c38)]),                                    // oak
-    merge([cone(0.26, 0.94, 0.06, 0x244a32)]),                                                       // cedar
-    merge([trunk(0.032, 0.5), blob(0.46, 0.32, 0.68, 0x568a3e)]),                                    // pecan
-    merge([blob(0.75, 0.5, 0.5, 0x547c3a)]),                                                         // bush
+    [ // pine: a tall bare trunk with the crown held high
+      merge([trunk(0.020, 0.008, 0.86, PINE_BARK), cone(0.20, 0.24, 0.52, P3), cone(0.17, 0.24, 0.66, P1), cone(0.11, 0.22, 0.80, P2)]),
+      merge([trunk(0.020, 0.008, 0.84, PINE_BARK), bough(0.50, 0.12, 1.0, PINE_BARK),
+             lump(0.16, 0.10, 0.04, 0.64, 0.02, P3, 0.4), lump(0.14, 0.10, -0.03, 0.78, -0.02, P1, 1.3), lump(0.09, 0.09, 0.01, 0.91, 0.01, P2, 2.2),
+             lump(0.08, 0.05, 0.12, 0.53, 0.03, P1, 0.9)]),
+    ],
+    [ // hardwood (oak, hickory, sweetgum): a short trunk, boughs, and a crown of several lumps
+      merge([trunk(0.030, 0.016, 0.52), bough(0.36, 0.20, 0.3), bough(0.40, 0.18, 2.6), bough(0.33, 0.16, 4.4),
+             lump(0.24, 0.19, 0.00, 0.74, 0.00, O1, 0.5), lump(0.19, 0.14, 0.15, 0.60, 0.06, O2, 1.7), lump(0.18, 0.13, -0.13, 0.62, -0.09, O3, 2.9)]),
+      merge([trunk(0.027, 0.014, 0.58), bough(0.42, 0.18, 1.2), bough(0.38, 0.16, 3.7),
+             lump(0.19, 0.20, 0.02, 0.78, -0.01, O3, 2.1), lump(0.20, 0.15, -0.10, 0.60, 0.08, O1, 0.2), lump(0.16, 0.12, 0.13, 0.56, -0.07, O2, 3.6)]),
+    ],
+    [ // cedar: dense and dark almost to the ground
+      merge([trunk(0.022, 0.012, 0.3), cone(0.25, 0.50, 0.07, C2), cone(0.19, 0.42, 0.34, C1), cone(0.11, 0.30, 0.70, C2)]),
+      merge([trunk(0.022, 0.012, 0.3), lump(0.22, 0.30, 0, 0.36, 0, C2, 0.8), lump(0.15, 0.24, 0.02, 0.72, 0.01, C1, 2.0)]),
+    ],
+    [ // pecan: broad and spreading
+      merge([trunk(0.034, 0.020, 0.46), bough(0.30, 0.26, 0.5), bough(0.33, 0.26, 2.5), bough(0.31, 0.24, 4.5),
+             lump(0.26, 0.17, 0, 0.76, 0, K1, 0.3), lump(0.22, 0.14, 0.22, 0.60, 0.05, K2, 1.5),
+             lump(0.22, 0.14, -0.14, 0.60, 0.18, K3, 2.7), lump(0.21, 0.13, -0.10, 0.60, -0.20, K2, 3.9)]),
+      merge([trunk(0.034, 0.020, 0.46), bough(0.30, 0.26, 1.4), bough(0.33, 0.26, 3.6),
+             lump(0.27, 0.16, 0.02, 0.74, 0.03, K3, 1.1), lump(0.23, 0.14, -0.21, 0.58, -0.04, K1, 2.3), lump(0.22, 0.14, 0.16, 0.58, -0.16, K2, 3.3),
+             lump(0.20, 0.12, 0.10, 0.60, 0.20, K1, 0.1)]),
+    ],
+    [ // bush
+      merge([lump(0.6, 0.42, 0, 0.42, 0, 0x547c3a, 0.6), lump(0.42, 0.32, 0.42, 0.32, 0.12, 0x4a7034, 1.9)]),
+      merge([lump(0.55, 0.4, 0, 0.4, 0, 0x4f7636, 2.4), lump(0.4, 0.3, -0.36, 0.3, 0.2, 0x5a843e, 0.9), lump(0.34, 0.26, 0.2, 0.26, -0.34, 0x4a7034, 3.1)]),
+    ],
   ];
 }
 
@@ -376,19 +429,21 @@ const BATCH = 160;                     // metres: size of one batch of trees
 const tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 
-function treeMatrix(t, scale) {
+/* No two trees are quite alike: each has its own turn and is a little wider or narrower. */
+const oddness = (t, n) => { const v = Math.sin(t.id * 12.9898 + n * 78.233) * 43758.5453; return v - Math.floor(v); };
+function treeMatrix(t, scale, wide = 1) {
   tmpQ.setFromAxisAngle(UP, t.id * 1.7);
-  return tmpM.compose(tmpP.set(t.x, t.y - 0.1, t.z), tmpQ, tmpS.set(scale, scale, scale));
+  return tmpM.compose(tmpP.set(t.x, t.y - 0.1, t.z), tmpQ, tmpS.set(scale * wide, scale, scale * wide));
 }
 
 /* Show a tree standing, as a stump after it has been cut down, or (when it is
  * in the way of the camera) as just a bare trunk so you can see past it. */
 function drawTree(t) {
-  t.mesh.setMatrixAt(t.slot, treeMatrix(t, t.alive && !t.hidden ? t.height : 0));
+  t.mesh.setMatrixAt(t.slot, treeMatrix(t, t.alive && !t.hidden ? t.height : 0, t.wide));
   t.mesh.instanceMatrix.needsUpdate = true;
   if (t.alive && t.hidden && t.trunk > 0) {                   // a bare pole marks where the tree stands
     treeMatrix(t, 1);
-    tmpM.scale(tmpS.set(0.55, Math.min(t.height * 0.3, 3) / 0.6, 0.55));
+    tmpM.scale(tmpS.set(Math.max(0.5, t.height * 0.035), Math.min(t.height * 0.3, 3.5) / 0.6, Math.max(0.5, t.height * 0.035)));
     t.stumps.setMatrixAt(t.slot, tmpM);
   } else t.stumps.setMatrixAt(t.slot, treeMatrix(t, t.alive ? 0 : 1));
   t.stumps.instanceMatrix.needsUpdate = true;
@@ -431,14 +486,18 @@ export function clearView(cx, cy, cz, px, py, pz, margin, around) {
 export function buildScene(scene) {
   const { vw, vh, cell, gw, gh } = world;
 
-  // --- the land: one corner per grid point, coloured from the aerial photo
+  // --- the land: one corner per grid point. The ground picture is laid over
+  // it; each corner only carries how much sun it gets (slopes facing the
+  // south-west are brighter).
   const pos = new Float32Array(vw * vh * 3), col = new Float32Array(vw * vh * 3);
+  const hAt = (x, z) => world.height[clamp(z, 0, vh - 1) * vw + clamp(x, 0, vw - 1)] * 0.01;
   for (let z = 0; z < vh; z++) {
     for (let x = 0; x < vw; x++) {
       const i = z * vw + x;
       pos[i * 3] = x * cell; pos[i * 3 + 1] = world.height[i] * 0.01; pos[i * 3 + 2] = z * cell;
-      col[i * 3] = world.colour[i * 3] / 255; col[i * 3 + 1] = world.colour[i * 3 + 1] / 255;
-      col[i * 3 + 2] = world.colour[i * 3 + 2] / 255;
+      const hx = hAt(x + 1, z) - hAt(x - 1, z), hz = hAt(x, z + 1) - hAt(x, z - 1);
+      const sun = 0.8 * (1 + clamp((hx * 0.5 - hz * 0.7) / (2 * cell) * 0.9, -0.35, 0.25));
+      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = sun;
     }
   }
   const idx = new Uint32Array(gw * gh * 6);
@@ -453,37 +512,62 @@ export function buildScene(scene) {
   land.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   land.setAttribute('color', new THREE.BufferAttribute(col, 3));
   land.setIndex(new THREE.BufferAttribute(idx, 1));
-  // A small speckled picture, repeated across the land, breaks up the smooth
-  // colour so grass and dirt look grainy up close.
-  const uv = new Float32Array(vw * vh * 2);
-  for (let i = 0; i < vw * vh; i++) { uv[i * 2] = pos[i * 3] / 6; uv[i * 2 + 1] = pos[i * 3 + 2] / 6; }
+  const uv = new Float32Array(vw * vh * 2), uv1 = new Float32Array(vw * vh * 2);
+  for (let i = 0; i < vw * vh; i++) {
+    uv[i * 2] = pos[i * 3] / world.sizeX; uv[i * 2 + 1] = pos[i * 3 + 2] / world.sizeZ;
+    uv1[i * 2] = pos[i * 3] / 6; uv1[i * 2 + 1] = pos[i * 3 + 2] / 6;
+  }
   land.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  scene.add(new THREE.Mesh(land, new THREE.MeshBasicMaterial({ vertexColors: true, map: grainTexture() })));
+  land.setAttribute('uv1', new THREE.BufferAttribute(uv1, 2));
+  const picture = new THREE.Texture(world.groundImage);
+  picture.flipY = false; picture.anisotropy = 8; picture.needsUpdate = true;
+  // A small speckled picture, repeated every 6 m, makes it grainy up close.
+  const grain = grainTexture();
+  grain.channel = 1;
+  scene.add(new THREE.Mesh(land, new THREE.MeshBasicMaterial({ vertexColors: true, map: picture, aoMap: grain, aoMapIntensity: 1.6 })));
 
-  // --- water: a flat square over every water cell
-  const wp = [], wc = [];
-  const quad = (a, b, c, d, colr) => {
-    for (const p of [a, b, c, a, c, d]) { wp.push(p[0], p[1], p[2]); wc.push(colr[0], colr[1], colr[2]); }
-  };
+  // --- water. Each water cell is a flat square. Its corners are clear and
+  // pale where they touch the bank (so the gravel shows through) and go dark
+  // and solid towards the middle of the channel, so the river reads as deep.
   const zoneOf = (x, z) => world.zone[clamp(z, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
+  const far = new Uint8Array(gw * gh);                     // cells from the bank (0 on land), up to 5
+  for (let i = 0; i < gw * gh; i++) far[i] = world.zone[i] >= 10 ? 5 : 0;
+  for (let pass = 0; pass < 5; pass++)
+    for (let z = 0; z < gh; z++) for (let x = 0; x < gw; x++) {
+      const i = z * gw + x;
+      if (!far[i]) continue;
+      const least = Math.min(far[clamp(z - 1, 0, gh - 1) * gw + x], far[clamp(z + 1, 0, gh - 1) * gw + x],
+                             far[z * gw + clamp(x - 1, 0, gw - 1)], far[z * gw + clamp(x + 1, 0, gw - 1)]);
+      if (least + 1 < far[i]) far[i] = least + 1;
+    }
+  const farAt = (x, z) => far[clamp(z, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
+  const cornerDepth = (x, z) => Math.min(farAt(x - 1, z - 1), farAt(x, z - 1), farAt(x - 1, z), farAt(x, z));
+  const wp = [], wc = [], wu = [];
+  const point = (x, y, z, c) => { wp.push(x, y, z); wc.push(c[0], c[1], c[2], c[3]); wu.push(x / 11, z / 11); };
+  const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+  const SHALLOW = [0.50, 0.66, 0.55, 0.30], RIVER = [0.10, 0.30, 0.30, 0.94], POND = [0.13, 0.27, 0.40, 0.95], WHITE = [0.93, 0.96, 0.96, 0.9];
   for (let z = 0; z < gh; z++) {
     for (let x = 0; x < gw; x++) {
       const zone = zoneOf(x, z);
       if (zone < 10) continue;
       const y = world.waterLevels[zone - 10], x0 = x * cell, x1 = x0 + cell, z0 = z * cell, z1 = z0 + cell;
-      const base = zone >= 10 + world.firstPond ? [0.2, 0.35, 0.52] : [0.25, 0.47, 0.42];
-      const s = 0.97 + 0.04 * Math.sin(x * 0.31 + z * 0.23);
-      quad([x0, y, z0], [x0, y, z1], [x1, y, z1], [x1, y, z0], base.map(v => v * s));
+      const deep = zone >= 10 + world.firstPond ? POND : RIVER;
+      const tone = (cx, cz) => { const t = Math.min(1, cornerDepth(cx, cz) / 3); return mixc(SHALLOW, deep, t * t * (3 - 2 * t)); };
+      const a = [x0, y, z0, tone(x, z)], b = [x0, y, z1, tone(x, z + 1)], c = [x1, y, z1, tone(x + 1, z + 1)], d = [x1, y, z0, tone(x + 1, z)];
+      for (const p of [a, b, c, a, c, d]) point(p[0], p[1], p[2], p[3]);
       // white water where the upper pool drops to the lower river
-      const east = zoneOf(x + 1, z), south = zoneOf(x, z + 1), white = [0.91, 0.94, 0.94];
-      if (east >= 10 && east !== zone) { const y2 = world.waterLevels[east - 10]; quad([x1, y, z0], [x1, y, z1], [x1, y2, z1], [x1, y2, z0], white); }
-      if (south >= 10 && south !== zone) { const y2 = world.waterLevels[south - 10]; quad([x0, y, z1], [x1, y, z1], [x1, y2, z1], [x0, y2, z1], white); }
+      const east = zoneOf(x + 1, z), south = zoneOf(x, z + 1);
+      const fall = (p, q, y2) => { for (const v of [[p[0], y, p[1]], [q[0], y, q[1]], [q[0], y2, q[1]], [p[0], y, p[1]], [q[0], y2, q[1]], [p[0], y2, p[1]]]) point(v[0], v[1], v[2], WHITE); };
+      if (east >= 10 && east !== zone) fall([x1, z0], [x1, z1], world.waterLevels[east - 10]);
+      if (south >= 10 && south !== zone) fall([x0, z1], [x1, z1], world.waterLevels[south - 10]);
     }
   }
   const water = new THREE.BufferGeometry();
   water.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wp), 3));
-  water.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wc), 3));
-  const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 0.9 });
+  water.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wc), 4));
+  water.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(wu), 2));
+  const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 1,
+                                                 depthWrite: false, map: rippleTexture() });
   scene.add(new THREE.Mesh(water, waterMat));
 
   // --- buildings, vehicles and the dam, exactly as modelled for the PS2 game.
@@ -517,17 +601,19 @@ export function buildScene(scene) {
   const stumpGeo = tint(new THREE.CylinderGeometry(0.3, 0.38, 0.6, 6).translate(0, 0.3, 0), 0x6e553f);
   const batches = new Map();
   for (const t of world.treeList) {
-    const key = t.kind + ':' + Math.floor(t.x / BATCH) + ':' + Math.floor(t.z / BATCH);
+    t.shape = t.id % 2; t.wide = 0.82 + 0.36 * oddness(t, 1);
+    const key = t.kind + ':' + t.shape + ':' + Math.floor(t.x / BATCH) + ':' + Math.floor(t.z / BATCH);
     if (!batches.has(key)) batches.set(key, []);
     batches.get(key).push(t);
   }
   for (const list of batches.values()) {
-    const mesh = new THREE.InstancedMesh(models[list[0].kind], mat, list.length);
+    const mesh = new THREE.InstancedMesh(models[list[0].kind][list[0].shape], mat, list.length);
     const stumps = new THREE.InstancedMesh(stumpGeo, mat, list.length);
     list.forEach((t, slot) => {
       t.slot = slot; t.mesh = mesh; t.stumps = stumps;
-      mesh.setMatrixAt(slot, treeMatrix(t, t.height));
-      mesh.setColorAt(slot, shade.setRGB(t.shade, t.shade, t.shade));
+      mesh.setMatrixAt(slot, treeMatrix(t, t.height, t.wide));
+      // some trees a touch yellower, some bluer, some darker
+      mesh.setColorAt(slot, shade.setRGB(t.shade * (0.88 + 0.26 * oddness(t, 2)), t.shade * (0.94 + 0.1 * oddness(t, 3)), t.shade * (0.8 + 0.3 * oddness(t, 4))));
       stumps.setMatrixAt(slot, treeMatrix(t, 0));
     });
     mesh.computeBoundingSphere();
@@ -540,6 +626,31 @@ export function buildScene(scene) {
 
 /* Speckle for the ground: mostly near-white (so the land keeps its colour)
  * with darker and lighter flecks and a few short blade strokes. */
+/* Light and dark streaks that drift across the water. */
+function rippleTexture() {
+  const size = 256, c = document.createElement('canvas');
+  c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#e4e4e4';
+  ctx.fillRect(0, 0, size, size);
+  let seed = 91;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 230; i++) {
+    const x = rnd() * size, y = rnd() * size, len = 8 + rnd() * 26, bright = rnd() < 0.45;
+    ctx.strokeStyle = bright ? `rgba(255,255,255,${0.35 + rnd() * 0.5})` : `rgba(150,160,160,${0.25 + rnd() * 0.35})`;
+    ctx.lineWidth = 1 + rnd() * 2.2;
+    for (const ox of [-size, 0, size]) for (const oy of [-size, 0, size]) {             // so it repeats without a seam
+      ctx.beginPath(); ctx.moveTo(x + ox, y + oy);
+      ctx.quadraticCurveTo(x + ox + len / 2, y + oy + (rnd() - 0.5) * 5, x + ox + len, y + oy + (rnd() - 0.5) * 4); ctx.stroke();
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function grainTexture() {
   const size = 128, c = document.createElement('canvas');
   c.width = c.height = size;

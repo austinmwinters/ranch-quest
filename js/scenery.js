@@ -7,18 +7,14 @@
  * the same on every visit.
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { world, ground, zoneAt, waterLevel, tileFree, tint, merge, onDam, onBridge } from './world.js';
+import { world, ground, groundColour, zoneAt, waterLevel, tileFree, tint, merge, onDam, onBridge } from './world.js';
 
 let seed = 12345;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 const between = (a, b) => a + rnd() * (b - a);
 
-/* The colour of the land at a spot (from the nearest grid corner). */
-function landColour(x, z, out) {
-  const vx = Math.min(world.vw - 1, Math.round(x / world.cell)), vz = Math.min(world.vh - 1, Math.round(z / world.cell));
-  const i = (vz * world.vw + vx) * 3;
-  return out.setRGB(world.colour[i] / 255, world.colour[i + 1] / 255, world.colour[i + 2] / 255);
-}
+/* The colour of the land at a spot, read from the ground picture. */
+const landColour = groundColour;
 /* Is this spot inside (or right against) a building? Keeps grass off floors. */
 function inBuilding(x, z) {
   const B = world.boxes;
@@ -90,7 +86,7 @@ export function buildScenery(scene) {
     const x = between(8, W - 8), z = between(8, H - 8);
     if (zoneAt(x, z) !== 0 || !tileFree(x, z) || inBuilding(x, z)) continue;
     landColour(x, z, c);
-    if (c.r > c.g * 1.12) continue;                      // bare dirt: roads and tracks
+    if (c.r > c.g * 1.02 || c.b > c.g * 0.8) continue;    // bare dirt, pine straw, rock or gravel: no grass
     const k = between(1.05, 1.5);                        // a little brighter than the ground, so blades catch the light
     tufts.push({ x, y: ground(x, z), z, scale: between(0.7, 1.5), turn: rnd() * 6.28, colour: new THREE.Color(c.r * k, c.g * k, c.b * k * 0.9) });
   }
@@ -109,7 +105,7 @@ export function buildScenery(scene) {
       const x = px + between(-3.5, 3.5), z = pz + between(-3.5, 3.5);
       if (zoneAt(x, z) !== 0 || !tileFree(x, z) || inBuilding(x, z)) continue;
       landColour(x, z, c);
-      if (c.r > c.g * 1.12) continue;
+      if (c.r > c.g * 1.02 || c.b > c.g * 0.8) continue;
       flowers.push({ x, y: ground(x, z), z, scale: between(0.8, 1.4), turn: rnd() * 6.28, colour });
     }
   }
@@ -153,12 +149,28 @@ export function buildScenery(scene) {
       }
     }
   }
-  // a scatter of rocks on the steep wooded hills too
-  for (let i = 0; i < 24000 && rocks.length < 4500; i++) {
-    const x = between(8, W - 8), z = between(8, H - 8), y = ground(x, z);
-    if (y < 24 || !tileFree(x, z)) continue;
-    const g = between(0.45, 0.66);
-    rocks.push({ x, y: y + 0.05, z, scale: between(0.6, 2.2), turn: rnd() * 6.28, colour: new THREE.Color(g, g * 0.97, g * 0.92) });
+  // boulders and slabs wherever the ground is steep: the ledges and bluffs
+  const steepness = (x, z) => Math.hypot(ground(x + 2, z) - ground(x - 2, z), ground(x, z + 2) - ground(x, z - 2)) / 4;
+  let ledge = 0;
+  for (let i = 0; i < 600000 && ledge < 9000; i++) {
+    if (rnd() > 0.35) { rnd(); rnd(); continue; }
+    const x = between(8, W - 8), z = between(8, H - 8);
+    const s = steepness(x, z);
+    if (s < 0.3 || rnd() > (s - 0.22) * 3 || isWater(x, z) || inBuilding(x, z)) continue;
+    landColour(x, z, c);
+    if (c.b < c.g * 0.8) continue;                        // only where the ground picture shows bare rock
+    const g = between(0.42, 0.66), big = rnd() < 0.1;
+    rocks.push({ x, y: ground(x, z) - 0.1, z, scale: big ? between(1.8, 3.2) : between(0.5, 1.5), wide: between(0.9, 1.7), turn: rnd() * 6.28,
+                 colour: new THREE.Color(g, g * 0.97, g * 0.91) });
+    ledge++;
+  }
+  // and more stones strewn along the river's edge, a few of them big
+  for (let i = 0; i < 400000 && rocks.length < 22000; i++) {
+    const x = between(8, W - 8), z = between(8, H - 8);
+    if (isWater(x, z) || !nearWater(x, z, 3) || zoneAt(x, z) >= 10 + world.firstPond) continue;
+    const g = between(0.5, 0.74), big = rnd() < 0.08;
+    rocks.push({ x, y: ground(x, z) - 0.05, z, scale: big ? between(1.6, 3.0) : between(0.3, 1.1), wide: between(0.9, 1.5), turn: rnd() * 6.28,
+                 colour: new THREE.Color(g, g * 0.98, g * 0.93) });
   }
   scatter(scene, rockGeo, lit, rocks);
   scatter(scene, reedGeo, lit, reeds);
