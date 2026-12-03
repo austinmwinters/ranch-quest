@@ -9,12 +9,12 @@
  *   game.js    (this file) everything that happens when you click
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zoneAt, onDam, onBridge, findPath, clearView, nearestFree,
+import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zoneAt, onDam, onBridge, findPath, clearView, nearestFree, groundColour, setAfloat, landFree, nearestLand, nearestWater,
          tileFree, computeReach, blockTile, openTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
-import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
@@ -24,7 +24,8 @@ const MAP_VERSION = 3;                 // 2 = true-size map (1.52 m per aerial p
 const PX = 1.52;                       // far-away spots below were read off the aerial photo, in pixels
 const DONE = 100;                      // quest stage meaning "finished"
 const WALK_SPEED = 4.6, RUN_SPEED = 8.2;  // metres per second
-const TRUCK_SPEED = 20;                  // about 45 miles an hour
+const TRUCK_SPEED = 20;                  // about 45 miles an hour (a practised driver goes faster)
+const DAY_SECONDS = 15 * 60;             // one day on the ranch, sunrise to sunrise, at daytime speed
 const rand = Math.random;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -42,6 +43,7 @@ function freshState() {
     gear: { weapon: null, head: null, body: null, hands: null, feet: null },
     style: 'Attack', run: false, energy: 100, quests: {}, counts: {}, dogs: [0, 0, 0, 0, 0], places: [],
     kit: false, look: null, x: START.x, z: START.z, mapv: MAP_VERSION,
+    clock: 0.34, truckWear: 0, truckBroken: null,          // clock: 0 = midnight, 0.25 = sunrise, 0.5 = noon, 0.75 = sunset
   };
 }
 
@@ -62,6 +64,7 @@ function loadState() {
 
 function saveState() {
   state.x = player.x; state.z = player.z;
+  if (afloat && canoe) state.canoe = { x: canoe.x, z: canoe.z, turn: canoe.model.rotation.y };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
 }
 
@@ -186,12 +189,52 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xb2d0e4);
 scene.fog = new THREE.Fog(0xb2d0e4, 150, 620);
 const camera = new THREE.PerspectiveCamera(45, 1, 0.5, 760);    // nothing shows through the haze beyond this
-scene.add(new THREE.HemisphereLight(0xffffff, 0x9a9478, 2.1));
+const skyLight = new THREE.HemisphereLight(0xffffff, 0x9a9478, 2.1);
+scene.add(skyLight);
 const sun = new THREE.DirectionalLight(0xfff4dc, 1.6);
 sun.position.set(-0.63, 1.0, 0.77);        // from the south-west, like the land's baked light
 scene.add(sun);
 
 const cam = { yaw: 2.7, pitch: 0.8, dist: 30 };
+
+/* ---------------------------------------------------------- day and night
+ * state.clock runs 0 to 1 through a day. The sun's strength follows it, the
+ * sky and haze darken, and everything painted (land, water, buildings) is
+ * tinted blue-dark. Night runs faster than day so nobody waits long for
+ * morning. Anything marked "glow" (fire, fireflies) stays bright. */
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const daylight = () => Math.min(smoothstep(0.21, 0.29, state.clock), 1 - smoothstep(0.73, 0.81, state.clock));
+const isNight = () => daylight() < 0.3;
+const DAY_SKY = new THREE.Color(0xb2d0e4), NIGHT_SKY = new THREE.Color(0x0a1220), DUSK_SKY = new THREE.Color(0xd89a6a);
+const NIGHT_TINT = new THREE.Color(0.30, 0.38, 0.58), WHITE = new THREE.Color(1, 1, 1), tintNow = new THREE.Color();
+const painted = [];                          // every unlit material in the scene, with its daytime colour
+let litAs = -1, paintedCount = 0;
+function findPainted() {
+  scene.traverse((o) => {
+    const m = o.material;
+    if (!m || !m.isMeshBasicMaterial || m.userData.glow || m.userData.day) return;
+    m.userData.day = m.color.clone();
+    painted.push(m);
+  });
+}
+function updateLight(dt) {
+  state.clock = (state.clock + dt / DAY_SECONDS * (daylight() < 0.5 ? 2.6 : 1)) % 1;
+  const k = daylight();
+  if (Math.abs(k - litAs) < 0.004 && painted.length === paintedCount) return;
+  litAs = k; paintedCount = painted.length;
+  tintNow.copy(NIGHT_TINT).lerp(WHITE, k);
+  for (const m of painted) m.color.copy(m.userData.day).multiply(tintNow);
+  skyLight.intensity = 2.1 * (0.5 + 0.5 * k); skyLight.color.copy(tintNow);
+  sun.intensity = 1.6 * k;
+  const glow = Math.sin(k * Math.PI);                                       // strongest half-way through sunrise and sunset
+  scene.background.copy(NIGHT_SKY).lerp(DAY_SKY, k).lerp(DUSK_SKY, glow * 0.45);
+  scene.fog.color.copy(scene.background);
+}
+function clockLabel() {
+  const h = state.clock * 24, hour = Math.floor(h), names = ['Night', 'Night', 'Night', 'Night', 'Night', 'Dawn', 'Morning', 'Morning', 'Morning', 'Morning', 'Morning', 'Midday',
+    'Midday', 'Afternoon', 'Afternoon', 'Afternoon', 'Afternoon', 'Evening', 'Dusk', 'Night', 'Night', 'Night', 'Night', 'Night'];
+  return `${isNight() ? '🌙' : '☀️'} ${names[hour]}, ${((hour + 11) % 12) + 1} ${hour < 12 ? 'am' : 'pm'}`;
+}
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
@@ -268,6 +311,8 @@ function dropLoot(id, n, x, z) {
 }
 
 /* --------------------------------------------------------- populate */
+const NANA = { x: 571, z: 444 + NORTH }, DELL = { x: 512, z: 404 + NORTH };
+const DIG = { x: 290, z: 256 + NORTH };       // the dig site. An invented spot for the game, not a place anything was really found.
 const NPCS = [
   { id: 'granddad', name: 'Granddad', x: 569.5, z: 424.5 + NORTH, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
     chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
@@ -277,6 +322,12 @@ const NPCS = [
     chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
   { id: 'ranger', name: 'Ranger Hale', x: 432 * PX, z: 60 * PX + NORTH, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
     chat: "National forest starts just past that ridge. Mind the bobcats.", examine: 'A forest ranger from the Ouachita.' },
+  { id: 'nana', name: 'Nana', x: NANA.x, z: NANA.z, look: { shirt: 0xc8708c, pants: 0x5a6a8a, hair: 0xe6e4de, hairStyle: 'short', hatStyle: 'none', glasses: true, height: 0.93 },
+    chat: "Have you eaten? There's pie. Mind you wipe your feet before you come in.", examine: "Granddad's wife. Nothing happens on this ranch that she doesn't know about." },
+  { id: 'dell', name: 'Dell', x: DELL.x, z: DELL.z, look: { shirt: 0x8a7a5a, pants: 0x3f4f6a, hat: 0xc8b88a, hatStyle: 'cowboy', hair: 0xa8a8a4, beard: true },
+    chat: "I worked this place thirty years before Adam ever saw it. Wind's from the west today. Deer will be bedded on the east slopes.", examine: 'The ranch hand before Adam. He can read a track like a newspaper.' },
+  { id: 'wren', name: 'Dr. Wren', x: DIG.x + 5, z: DIG.z + 3, look: { shirt: 0xd8cfae, pants: 0x6a6048, hat: 0xb8a878, hatStyle: 'cowboy', glasses: true, hair: 0x4a3424, hairStyle: 'ponytail' },
+    chat: "People have camped on this bend of the river for thousands of years. Every flake of stone here was dropped by somebody's hand.", examine: 'An archaeologist. Granddad lets her dig here in the summers.' },
 ];
 const DOGS = [['Yellow dog', 0xd9b36a, 348, 256], ['Black dog', 0x2a2a2e, 296, 248], ['Brown dog', 0x7a5236, 153, 118],
               ['Spotted dog', 0xd8d2c4, 640, 316], ['Old hound', 0xa06a3c, 436, 150]];
@@ -339,7 +390,7 @@ function populate() {
       // the hoop stands on the west side of the concrete slab by Adam's place
       addEnt({ type: 'thing', prop: 'hoop', name: 'Basketball hoop', x: p.x - 2.05 * Math.cos(p.yaw), z: p.z + 2.05 * Math.sin(p.yaw),
                r: 1.3, h: 3.6, reach: 6, examine: "Adam's hoop. The net is long gone." });
-    } else if (p.caption) {
+    } else if (p.caption && p.type !== 'canoe') {               // (the canoe is made separately: you can paddle it)
       addEnt({ type: 'thing', prop: p.type, name: { bell: 'Dinner bell', birdhouse: 'Martin house', sign: 'Sign', canoe: 'Red canoe',
                carwreck: 'Old car', gate: 'Red gate', swing: 'Swing set' }[p.type] || p.type,
                x: p.x, z: p.z, r: 1.2, h: 1.8, reach: 4.0, examine: p.caption });
@@ -376,7 +427,8 @@ function populate() {
       const depth = waterLevel(x, z) - ground(x, z);
       if (depth < 0.3 || onDam(x, z, 3) || onBridge(x, z, 3)) continue;
       let kind = null;
-      if (depth >= 0.8 && !standNear(x, z, 5) && standNear(x, z, WATERS.deep.cast - 1.2)) kind = 'deep';
+      if (depth >= 0.8 && !standNear(x, z, 13)) kind = 'channel';
+      else if (depth >= 0.8 && !standNear(x, z, 5) && standNear(x, z, WATERS.deep.cast - 1.2)) kind = 'deep';
       else if (standNear(x, z, WATERS.shade.cast - 1.2)) kind = shaded(x, z) ? 'shade' : 'shallows';
       if (kind) found.push({ x, z, kind, order: seeded(gx * 1.37 + gz * 9.1) });
     }
@@ -408,6 +460,37 @@ function populate() {
     } };
     const p = spot(e.x, e.z); e.x = p.x; e.z = p.z;
     addEnt(e);
+  }
+
+  // fireflies: they only come out after dark, over the open ground round the house
+  for (let i = 0, made = 0; i < 1600 && made < 90; i++) {
+    const far = i > 1000;                                                       // most round the yard, some out over the pasture
+    const x = START.x + (seeded(i * 3.1) - 0.5) * (far ? 520 : 150), z = START.z + (seeded(i * 7.7 + 2) - 0.5) * (far ? 520 : 150);
+    if (zoneAt(x, z) !== 0 || !tileFree(x, z) || !nav.reach[Math.floor(z / TILE) * nav.w + Math.floor(x / TILE)]) continue;
+    made++;
+    addEnt({ type: 'firefly', name: 'Firefly', x, z, hx: x, hz: z, r: 0.9, h: 2.2, reach: 1.9, phase: seeded(i) * 60, backAt: 0, dead: true,
+             model: M.makeFirefly(), examine: 'A lightning bug, blinking slow and green.' });
+  }
+
+  // the dig: Dr. Wren's camp and six roped squares, and a few cut banks along the river where things wash out
+  const camp = M.makeDigCamp();
+  camp.rotation.y = 0.4;
+  addEnt({ type: 'thing', name: 'Dig camp', x: DIG.x + 10, z: DIG.z + 5, r: 2.6, h: 2.2, reach: 4.5, model: camp,
+           examine: 'A canvas tent, a sifting screen and a table of labelled paper bags. Every find is written down with exactly where it lay.' });
+  for (let i = 0; i < 6; i++) {
+    const p = spot(DIG.x - 5 + (i % 3) * 3.2, DIG.z - 2 + Math.floor(i / 3) * 3.2);
+    addEnt({ type: 'dig', name: 'Dig square', x: p.x, z: p.z, r: 1.3, h: 0.6, reach: 2.4, rich: 1, emptyUntil: 0, model: M.makeDigSquare(),
+             examine: 'A square metre of ground, scraped down a finger-width at a time.' });
+  }
+  const banks = [];
+  for (let i = 0; i < 6000 && banks.length < 12; i++) {
+    const x = 20 + seeded(i * 1.7 + 5) * (world.sizeX - 40), z = 20 + seeded(i * 2.9 + 11) * (world.sizeZ - 40);
+    if (!tileFree(x, z) || !nav.reach[Math.floor(z / TILE) * nav.w + Math.floor(x / TILE)]) continue;
+    const wet = [[5, 0], [-5, 0], [0, 5], [0, -5]].some(([a, b]) => { const zn = zoneAt(x + a, z + b); return zn >= 10 && zn < 10 + world.firstPond; });
+    if (!wet || banks.some(b => Math.hypot(b.x - x, b.z - z) < 170) || Math.hypot(x - DIG.x, z - DIG.z) < 120) continue;
+    banks.push({ x, z });
+    addEnt({ type: 'dig', name: 'Cut bank', x, z, r: 1.3, h: 0.6, reach: 2.4, rich: 0.55, emptyUntil: 0, model: M.makeDigSquare(false),
+             examine: 'The river has cut into the bank here and the dirt is crumbling out. Old things wash out of banks like this.' });
   }
 
   // rocks to mine
@@ -448,11 +531,32 @@ function makeTruck() {
   const at = state.truck || { x: p.x, z: p.z, turn: p.yaw };
   truck = { type: 'thing', name: 'White truck', x: at.x, z: at.z, r: 2.2, h: 1.9, reach: 4.2, model: M.makeTruck(),
             examine: "Granddad's white pickup. The keys are always in it." };
-  truck.use = { label: 'Drive', fn: () => getIn() };
+  setTruckUse();
   truck.model.rotation.y = at.turn;
   addEnt(truck);
 }
+function setTruckUse() {
+  truck.use = state.truckBroken ? { label: 'Fix', fn: () => startActivity('fix', truck) } : { label: 'Drive', fn: () => getIn() };
+}
+const truckSpeed = () => TRUCK_SPEED + Math.min(8, (level('Driving') - 1) * 0.3);
+/* Miles tell on a truck, rough ground most of all. A better driver is easier on it. */
+let driveXp = 0;
+const underWheels = new THREE.Color();
+function wearTruck(metres) {
+  if ((driveXp += metres) >= 150) { driveXp -= 150; addXp('Driving', 12); }
+  groundColour(player.x, player.z, underWheels);
+  const road = underWheels.r > underWheels.g * 1.02;                        // red dirt or ruts under the wheels
+  state.truckWear += metres * (road ? 0.006 : 0.03) * (1 - Math.min(0.6, level('Driving') * 0.02));
+  if (state.truckWear < 100) return;
+  state.truckBroken = ['flat', 'hot', 'belt', 'stuck'][Math.floor(rand() * 4)];
+  player.path = null;
+  setTruckUse();
+  UI.log({ flat: 'BANG. The truck sags to one side: a flat tyre.', hot: 'Steam pours out from under the hood. She has boiled over.',
+           belt: 'A squeal, a slap, and the engine dies. The fan belt has gone.', stuck: 'The engine coughs twice and quits. Something has shaken loose.' }[state.truckBroken], 'bad');
+  UI.log('Get out (E) and click the truck to fix it.' + (toolBonus('wrench') < 0 ? ' It goes quicker with a toolbox; Adam sells them.' : ''));
+}
 function getIn() {
+  if (state.truckBroken) return startActivity('fix', truck);
   if (driving || !truck) return;
   stopAll();
   driving = true;
@@ -462,6 +566,7 @@ function getIn() {
   UI.log('You climb in. Click where you want to go. Press E to get out.');
 }
 function getOut() {
+  if (afloat) { stepOut(); return; }
   if (!driving) return;
   driving = false;
   player.path = null;
@@ -474,6 +579,64 @@ function getOut() {
   saveState();
 }
 document.getElementById('getout').addEventListener('click', getOut);
+
+/* ---------------------------------------------------------------- the canoe
+ * The red canoe waits at the landing. Click it and choose Paddle: you are
+ * then on the river, and clicking sends you across the water instead of the
+ * land. Fishing spots can be fished straight from the boat, and the channel
+ * in mid-river can only be reached this way. Step out (E) at any bank; the
+ * canoe stays where you leave it. */
+let canoe = null, afloat = false, paddleXp = 0;
+const paddleSpeed = () => 5 + Math.min(5, level('Canoeing') * 0.14);
+function makeCanoe() {
+  const i = world.props.findIndex(p => p.type === 'canoe');
+  if (i < 0) return;
+  const p = world.props[i], mesh = world.propMesh[i];
+  if (mesh.walls) mesh.walls.visible = false;
+  if (mesh.roof) mesh.roof.visible = false;
+  const at = state.canoe || { x: p.x, z: p.z, turn: p.yaw };
+  canoe = { type: 'thing', name: 'Red canoe', x: at.x, z: at.z, r: 1.8, h: 0.9, reach: 4.5, model: M.makeCanoe(),
+            examine: 'The red canoe. Two paddles and a coffee can for bailing.' };
+  canoe.use = { label: 'Paddle', fn: () => launch() };
+  canoe.model.rotation.y = at.turn;
+  addEnt(canoe);
+  floatCanoe();
+}
+function floatCanoe() {                                       // sit on the water if it is on water, else on the bank
+  const wl = waterLevel(canoe.x, canoe.z);
+  canoe.y = wl > ground(canoe.x, canoe.z) + 0.1 ? wl - 0.12 : standY(canoe.x, canoe.z);
+  canoe.model.position.set(canoe.x, canoe.y, canoe.z);
+}
+function launch() {
+  if (afloat || driving || !canoe) return;
+  const w = nearestWater(canoe.x, canoe.z, 16);
+  if (!w) return UI.log('The canoe is too far from the water to launch.');
+  stopAll();
+  afloat = true;
+  setAfloat(true);
+  computeReach(w.x, w.z);
+  player.x = w.x; player.z = w.z;
+  const btn = document.getElementById('getout');
+  btn.textContent = 'Step out'; btn.classList.remove('hidden');
+  UI.log('You push off and step in. Click the water to paddle there. Press E at a bank to step out.');
+}
+/* Out of the canoe onto the nearest bank. Returns false if there is no bank close enough. */
+function stepOut() {
+  if (!afloat) return true;
+  const land = nearestLand(player.x, player.z, 6);
+  if (!land) { UI.log('Paddle up to the bank first.'); return false; }
+  afloat = false;
+  setAfloat(false);
+  player.path = null;
+  canoe.x = player.x; canoe.z = player.z;
+  floatCanoe();
+  state.canoe = { x: canoe.x, z: canoe.z, turn: canoe.model.rotation.y };
+  player.x = land.x; player.z = land.z; player.y = standY(land.x, land.z);
+  const btn = document.getElementById('getout');
+  btn.textContent = 'Get out'; btn.classList.add('hidden');
+  saveState();
+  return true;
+}
 
 /* ---------------------------------------------------------------- gates
  * Red pipe gates in the fences. Click one to swing it open or shut. A shut
@@ -562,14 +725,21 @@ function optionsFor(t) {
     examine(t.examine);
   } else if (t.type === 'mob') {
     if (t.def.watch) opts.push({ label: `Watch ${name}`, fn: () => UI.log(t.def.watch) });
-    else opts.push({ label: `Attack ${name} <span class="small">(level ${t.def.level})</span>`, fn: () => attack(t) });
+    else opts.push({ label: `${usingBow() ? 'Shoot' : 'Attack'} ${name} <span class="small">(level ${t.def.level})</span>`, fn: () => attack(t) });
     examine(t.examine);
   } else if (t.type === 'dog') {
     if (state.quests.dogs === 1 && !state.dogs[t.idx]) opts.push({ label: `Send ${name} home`, fn: () => approach(t, t.reach, () => sendDogHome(t)) });
     opts.push({ label: `Pet ${name}`, fn: () => approach(t, t.reach, () => UI.log(`You scratch the ${t.name.toLowerCase()} behind the ears. Its tail thumps.`)) });
     examine(t.examine);
   } else if (t.type === 'fish') {
-    opts.push({ label: `Cast your line at ${name}`, fn: () => approach(t, t.reach, () => startActivity('fish', t)) });
+    if (WATERS[t.kind].boat && !afloat) opts.push({ label: `Cast your line at ${name}`, fn: () => UI.log('That is out in the middle of the river, too far to cast from the bank. You would need the canoe.') });
+    else opts.push({ label: `Cast your line at ${name}`, fn: () => approach(t, t.reach, () => startActivity('fish', t)) });
+    examine(t.examine);
+  } else if (t.type === 'firefly') {
+    opts.push({ label: `Catch ${name}`, fn: () => approach(t, t.reach, () => catchFirefly(t)) });
+    examine(t.examine);
+  } else if (t.type === 'dig') {
+    opts.push({ label: `Dig carefully at ${name}`, fn: () => approach(t, t.reach, () => startActivity('dig', t)) });
     examine(t.examine);
   } else if (t.type === 'rock') {
     opts.push({ label: `Mine ${name}`, fn: () => approach(t, t.reach, () => startActivity('mine', t)) });
@@ -587,6 +757,19 @@ function optionsFor(t) {
     opts.push({ label: `Look at ${name}`, fn: () => approach(t, t.reach, () => lookAt(t)) });
   }
   return opts;
+}
+
+/* Fireflies. Nana's jar is what you need; bare hands mostly miss. */
+function catchFirefly(f) {
+  if (f.dead) return;
+  player.swingT = 0.4;
+  if (!countItem('jar')) return UI.log(rand() < 0.5 ? 'You cup your hands round it, but it slips out between your fingers. Nana keeps a jar for this.' : 'It blinks off just as you grab. You need a jar.');
+  if (rand() > 0.72) return UI.log(['It drifts up out of reach.', 'You clap the jar down on empty air.', 'Missed. It lights up again a yard away.'][Math.floor(rand() * 3)]);
+  f.backAt = time + 70; f.dead = true; f.model.visible = false;
+  give('firefly');
+  const n = countItem('firefly');
+  UI.log(`Got it. ${n} in the jar${n >= 10 && stage('fireflies') === 1 ? '. That is plenty of light. Take them to Nana.' : '.'}`, n >= 10 && stage('fireflies') === 1 ? 'quest' : 'good');
+  refresh();
 }
 
 function shootHoop() {
@@ -612,7 +795,9 @@ function tackleBox() {
 
 function rest() {
   state.hp = maxHp(); state.energy = 100;
-  UI.log('You lie down for a while and wake up rested.', 'good');
+  const slept = isNight();
+  if (slept) { state.clock = 0.27; litAs = -1; }
+  UI.log(slept ? 'You sleep the night through and wake at sunrise.' : 'You lie down for a while and wake up rested.', 'good');
   UI.banner('Zzz...', 'Health and energy restored');
   refresh();
 }
@@ -698,8 +883,9 @@ function showMarker(x, z, y) {
 
 function walkTo(x, z) {
   stopAll();
+  if (driving && state.truckBroken) return UI.log("The truck won't go. Get out (E) and click it to fix it.");
   const path = findPath(player.x, player.z, x, z, 0);
-  if (!path) { UI.log("You can't get there. If a gate is in the way, click it to open it."); return; }
+  if (!path) { UI.log(afloat ? "You can't paddle there." : "You can't get there. If a gate is in the way, click it to open it."); return; }
   player.path = path; player.pi = 1;
   const end = path[path.length - 1];
   showMarker(end.x, end.z);
@@ -708,7 +894,17 @@ function walkTo(x, z) {
 /* Walk up to something (within `reach` metres), then do `fn`. */
 function approach(t, reach, fn) {
   stopAll();
+  if (driving && state.truckBroken && t !== truck) getOut();
   if (driving && t !== truck) { const act = fn; fn = () => { getOut(); act(); }; reach += 2.5; }      // drive up, then get out to do it
+  if (afloat && t.type !== 'fish') {                                                                  // paddle to the nearest bank, step out, and walk the rest
+    const shore = nearestFree(t.x, t.z, 80);
+    const path = shore && findPath(player.x, player.z, shore.x, shore.z, 0);
+    if (!path) return UI.log('You cannot get near that by water. Step out (E) at a bank and walk.');
+    showMarker(t.x, t.z, t.y);
+    player.path = path; player.pi = 1;
+    player.onArrive = () => { if (stepOut()) approach(t, reach, fn); };
+    return;
+  }
   showMarker(t.x, t.z, t.y);
   if (t.type === 'mob' || t.type === 'dog') { player.chase = { t, reach, fn, repath: 0 }; return; }
   if (dist(player, t) <= reach) { face(player, t.x, t.z); fn(); return; }
@@ -745,15 +941,28 @@ function updatePlayer(dt) {
       if (path) { player.path = path; player.pi = 1; } else { player.chase = null; UI.log("You can't reach that."); }
     }
   }
-  const walking = followPath(player, driving ? TRUCK_SPEED : state.run ? RUN_SPEED : WALK_SPEED, dt);
+  const fromX = player.x, fromZ = player.z;
+  const walking = followPath(player, driving ? truckSpeed() : afloat ? paddleSpeed() : state.run ? RUN_SPEED : WALK_SPEED, dt);
+  if (afloat) {                                               // the canoe goes where you go, riding on the water
+    const wl = waterLevel(player.x, player.z);
+    player.y = (wl > -500 ? wl : ground(player.x, player.z)) - 0.12;
+    canoe.x = player.x; canoe.z = player.z; canoe.y = player.y;
+    canoe.model.position.set(canoe.x, canoe.y, canoe.z);
+    if (walking) {
+      canoe.model.rotation.y = player.model.rotation.y;
+      if ((paddleXp += Math.hypot(player.x - fromX, player.z - fromZ)) >= 70) { paddleXp -= 70; addXp('Canoeing', 10); }
+    }
+    canoe.model.rotation.z = Math.sin(time * 1.7) * 0.03;      // rocking a little
+  }
+  if (driving && walking) wearTruck(Math.hypot(player.x - fromX, player.z - fromZ));
   if (driving) {                                              // the truck goes where you go
     truck.x = player.x; truck.z = player.z; truck.y = player.y;
     truck.model.position.set(truck.x, truck.y, truck.z);
     truck.model.rotation.y = player.model.rotation.y;
-    if (walking) for (const w of truck.model.userData.wheels) w.rotation.x += dt * TRUCK_SPEED / 0.42;
+    if (walking) for (const w of truck.model.userData.wheels) w.rotation.x += dt * truckSpeed() / 0.42;
   }
-  indoors = driving ? -1 : updateInteriors(player);
-  updateEnergy(dt, walking && !driving);
+  indoors = driving || afloat ? -1 : updateInteriors(player);
+  updateEnergy(dt, walking && !driving && !afloat);
   if (!walking && player.onArrive) { const fn = player.onArrive; player.onArrive = null; fn(); }
   if (!walking && !player.chase) marker.visible = marker.visible && (player.activity || player.fighting) ? true : false;
 
@@ -763,9 +972,10 @@ function updatePlayer(dt) {
   if (player.fighting) updateFight(dt);
   player.swingT -= dt;
 
-  const mode = walking ? (state.run ? 'run' : 'walk') : player.activity ? player.activity.anim : player.swingT > 0 ? 'swing' : 'idle';
+  const mode = afloat ? (player.activity ? player.activity.anim : walking ? 'swing' : 'idle')
+    : walking ? (state.run ? 'run' : 'walk') : player.activity ? player.activity.anim : player.swingT > 0 ? 'swing' : 'idle';
   M.animatePerson(player.model, time, mode);
-  player.model.position.set(player.x, player.y, player.z);
+  player.model.position.set(player.x, player.y - (afloat ? 0.45 : 0), player.z);      // sitting down in the canoe
 }
 
 /* ====================================================================== */
@@ -776,6 +986,18 @@ function updatePlayer(dt) {
  * you walk away: chopping, fishing, mining, foraging, cooking. */
 function startActivity(type, target) {
   const a = { type, target, timer: 1.4, anim: type === 'fish' ? 'fish' : type === 'cook' || type === 'forage' || type === 'light' ? 'idle' : 'swing' };
+
+  if (type === 'dig') {
+    if (toolBonus('dig') < 0) return UI.log('Best not to go hacking holes in it. Dr. Wren, at the dig camp west of the compound, can show you how it is done properly.');
+    if (target.emptyUntil > time) return UI.log('This spot has been worked down as far as it should go for now. Try another, or come back later.');
+    UI.log('You kneel and scrape the dirt back with the trowel, a thin layer at a time.');
+  } else if (type === 'fix') {
+    if (!state.truckBroken) return;
+    if (driving) getOut();
+    a.left = 4; a.timer = 1.6;
+    UI.log({ flat: 'You drag out the jack and the spare.', hot: 'You wait for it to stop hissing, then ease the radiator cap off with a rag.',
+             belt: 'You lean in under the hood to see what is left of the belt.', stuck: 'You lift the hood and start checking wires.' }[state.truckBroken]);
+  }
 
   if (type === 'chop') {
     const def = TREES[target.kind];
@@ -789,6 +1011,7 @@ function startActivity(type, target) {
     if (target.emptyUntil > time) return UI.log('It has been picked clean. Give it a while.');
     UI.log(target.kind === 3 ? 'You look for pecans under the tree.' : 'You reach carefully into the thorns.');
   } else if (type === 'fish') {
+    if (WATERS[target.kind].boat && !afloat) return UI.log('You would need the canoe to fish out there.');
     if (toolBonus('rod') < 0) return UI.log('You need a fishing pole.', 'bad');
     if (!state.tackle || !countItem(state.tackle)) {
       state.tackle = null;
@@ -827,13 +1050,13 @@ function reelIn(spotEnt) {
   // which fish might take it, and how likely each is
   const odds = []; let total = 0;
   for (const [f, common] of Object.entries(W.fish)) {
-    if ((f === 'gar' && spotEnt.pond) || FISH[f].level > lv) continue;       // no gar in the ponds; big fish need skill
+    if (((f === 'gar' || f === 'flathead') && spotEnt.pond) || (f === 'flathead' && !afloat) || FISH[f].level > lv) continue;       // no gar in the ponds; flatheads only out in a boat; big fish need skill
     const w = common * (TACKLE[tk][f] || 0.2) * (1 + (lv - FISH[f].level) * 0.02 * FISH[f].level / 10);
     odds.push([f, w]); total += w;
   }
   // how good a match the hook is for this water: the wrong bait in the wrong place gets few bites
   const fit = total / Object.entries(W.fish).reduce((n, [f, c]) => n + (FISH[f].level <= lv && !(f === 'gar' && spotEnt.pond) ? c : 0), 0.001);
-  const bite = total > 0 && rand() < clamp((0.34 + lv * 0.007 + rod * 0.5) * clamp(0.55 + fit * 0.35, 0.6, 1.35), 0.15, 0.92);
+  const bite = total > 0 && rand() < clamp((0.34 + lv * 0.007 + rod * 0.5 + (afloat ? 0.12 : 0)) * clamp(0.55 + fit * 0.35, 0.6, 1.35), 0.15, 0.92);
   if (!bite) {
     if (bait && rand() < 0.3) { lose(); return UI.log('You reel in a bare hook. Something stole your worm.'); }
     if (!bait && rand() < W.snag) { lose(); return UI.log('The lure hangs up on something down there. The line snaps and it is gone.', 'bad'); }
@@ -844,7 +1067,7 @@ function reelIn(spotEnt) {
   const F = FISH[kind], what = ITEMS[F.item].name.toLowerCase().replace('raw ', '');
 
   // hooked: does it stay on?
-  if (rand() > clamp(0.62 + (lv - F.level) * 0.02 + rod * 0.5, 0.35, 0.97)) {
+  if (rand() > clamp(0.62 + (lv - F.level) * 0.02 + rod * 0.5 + (afloat ? 0.08 : 0), 0.35, 0.97)) {
     const gone = bait && rand() < 0.8;
     if (gone) lose();
     return UI.log(`Something heavy takes it, fights, and throws the hook.${gone ? ' Your worm went with it.' : ''}`);
@@ -878,6 +1101,32 @@ function updateActivity(dt) {
     return stop('The fire catches. Click it to cook.', 'good');
   }
   if (a.type === 'cook' && !ents.includes(t)) return stop('The fire has burned out.');
+  if (a.type === 'dig') {
+    a.timer = 1.7;
+    if (!roll('Archaeology', 1, toolBonus('dig'))) return;
+    const lv = level('Archaeology');
+    if (rand() < 0.42 - Math.min(0.2, lv * 0.006)) { addXp('Archaeology', 4); UI.log(['Roots and pebbles.', 'Nothing in this layer but dirt.', 'A bit of charcoal, and that is all.', 'Just gravel.'][Math.floor(rand() * 4)]); }
+    else {
+      // rarer things turn up more often for a practised eye, and less often in a cut bank than at the dig
+      const table = FINDS.filter(f => f[1] <= lv).map(f => [f[0], f[0] === 'flake' ? f[2] : f[2] * t.rich * (1 + lv * 0.03), f[3]]);
+      let pickAt = rand() * table.reduce((n, f) => n + f[1], 0), got = table[0];
+      for (const f of table) { if ((pickAt -= f[1]) <= 0) { got = f; break; } }
+      give(got[0]); addXp('Archaeology', got[2]);
+      const it = ITEMS[got[0]], rare = got[0] !== 'flake';
+      UI.log(`${rare ? 'Something shows in the dirt. You brush it clean:' : 'You turn up'} ${/^[aeiou]/i.test(it.name) ? 'an' : 'a'} ${it.name.toLowerCase()}${rare ? '!' : '.'}`, rare ? 'good' : '');
+      if (got[0] === 'arrowhead' || got[0] === 'spear_point' || got[0] === 'stone_axe') UI.banner(it.name, 'A rare find');
+    }
+    if (rand() < 0.22) { t.emptyUntil = time + 75; return stop('That is as deep as this spot should go for now.'); }
+    return refresh();
+  }
+  if (a.type === 'fix') {
+    a.timer = 1.6;
+    if (!roll('Driving', 1, Math.max(-0.12, toolBonus('wrench')))) { UI.log(['You skin a knuckle.', 'That was not it.', 'It will not budge. You try again.'][Math.floor(rand() * 3)]); return; }
+    if (--a.left > 0) { UI.log(['Getting somewhere.', 'That is one thing sorted.', 'Nearly there.'][Math.min(2, 3 - a.left)]); return; }
+    state.truckBroken = null; state.truckWear = 0;
+    setTruckUse(); addXp('Driving', 60); saveState();
+    return stop('You slam the hood. She turns over, catches, and runs.', 'good');
+  }
   if (a.type === 'chop') {
     const def = TREES[t.kind];
     if (!t.alive) return stop();
@@ -903,6 +1152,7 @@ function updateActivity(dt) {
     addItem(t.ore); addXp('Mining', t.ore === 'stone' ? 18 : 45);
     t.emptyUntil = time + 20; t.model.scale.setScalar(0.55);
     stop(`You break off some ${ITEMS[t.ore].name.toLowerCase()}.`);
+    if (t.ore === 'stone' && rand() < 0.05) { give('flake'); addXp('Archaeology', 15); UI.log('Among the broken stone is a flake somebody struck off long ago.', 'good'); refresh(); }
   } else if (a.type === 'cook') {
     a.timer = 1.1;
     const raws = state.inv.filter(s => s && ITEMS[s.id].raw);
@@ -931,8 +1181,34 @@ function takeLoot(l) {
 /* Fighting                                                               */
 /* ====================================================================== */
 
+/* With Dell's bow held ready and arrows in the pack you shoot from a distance;
+ * otherwise you fight up close with whatever is in your hand. */
+const usingBow = () => state.gear.weapon === 'bow';
+const arrowKind = () => (countItem('flint_arrow') ? 'flint_arrow' : countItem('arrow') ? 'arrow' : null);
+const BOW_RANGE = 13;
+const fightReach = (m) => (usingBow() && arrowKind() ? BOW_RANGE : m.reach);
 function attack(mob) {
-  approach(mob, mob.reach, () => { player.fighting = mob; mob.target = player; player.attackT = Math.min(player.attackT, 0.5); });
+  if (usingBow() && !arrowKind()) UI.log('You have no arrows left, so it is the bow stave or nothing. Make arrows from a shaft and a feather, or buy some from Adam.', 'bad');
+  approach(mob, fightReach(mob), () => { player.fighting = mob; if (!usingBow() || !arrowKind()) mob.target = player; player.attackT = Math.min(player.attackT, 0.5); });
+}
+function shoot(m) {
+  const lv = level('Hunting'), kind = arrowKind(), unaware = !m.target;
+  removeItem(kind);
+  player.attackT = 2.6 - Math.min(0.9, lv * 0.025); player.swingT = 0.5;
+  m.stuck = m.stuck || {};
+  if (lands(lv * 1.2 + 6 + (unaware ? 12 : 0), m.def.defence)) {
+    const dmg = Math.min(m.hp, Math.ceil((1 + rand() * (2 + lv / 4 + ITEMS[kind].arrow)) * (unaware ? 1.6 : 1)));
+    m.hp -= dmg; m.byBow = true;
+    m.stuck[kind] = (m.stuck[kind] || 0) + 1;
+    floatText(m, dmg, 'hit');
+    addXp('Hunting', dmg * 5); addXp('Health', Math.ceil(dmg * 0.8));
+    if (m.hp <= 0) killMob(m);
+  } else {
+    floatText(m, '0', 'miss');
+    if (rand() < 0.5) m.stuck[kind] = (m.stuck[kind] || 0) + 1;          // half the misses can be found again afterwards
+  }
+  if (!m.dead) m.target = player;                                         // now it knows you are there
+  if (!arrowKind() && !m.dead) UI.log('That was your last arrow.', 'bad');
 }
 
 /* Does a blow land? Both sides roll; higher attack and lower defence help. */
@@ -941,9 +1217,11 @@ const lands = (attackLevel, defenceLevel) => rand() * (attackLevel + 8) > rand()
 function updateFight(dt) {
   const m = player.fighting;
   if (m.dead) { player.fighting = null; return; }
-  if (dist(player, m) > m.reach + 0.6) { const keep = m; attack(keep); return; }
+  if (dist(player, m) > fightReach(m) + 0.6) { const keep = m; attack(keep); return; }
   face(player, m.x, m.z);
   if ((player.attackT -= dt) > 0) return;
+  if (usingBow() && arrowKind()) { shoot(m); refresh(); return; }
+  m.byBow = false;
   player.attackT = 2.0; player.swingT = 0.6;
   const b = bonuses();
   if (lands(level('Attack') + b.attack, m.def.defence)) {
@@ -960,9 +1238,20 @@ function killMob(m) {
   m.dead = true; m.respawnT = m.kind === 'bear' ? 90 : 30; m.target = null; m.model.visible = false;
   if (m.bar) m.bar.style.display = 'none';
   UI.log(m.kind === 'bear' ? `You have beaten ${m.name}!` : `You ${m.def.game ? 'bag' : 'have beaten'} the ${m.name.toLowerCase()}.`, 'good');
+  const clean = m.byBow && m.def.game ? level('Hunting') * 0.012 : 0;     // a clean kill with the bow wastes less
   for (const [id, chance, lo, hi] of m.def.loot) {
-    if (rand() < chance) dropLoot(id, lo ? lo + Math.floor(rand() * (hi - lo + 1)) : 1, m.x, m.z);
+    if (rand() < chance + clean) dropLoot(id, lo ? lo + Math.floor(rand() * (hi - lo + 1)) : 1, m.x, m.z);
   }
+  for (const [kind, n] of Object.entries(m.stuck || {})) {               // most arrows can be pulled out and used again
+    const back = Array.from({ length: n }).filter(() => rand() < 0.7).length;
+    if (back) dropLoot(kind, back, m.x, m.z);
+  }
+  m.stuck = null;
+  if (m.byBow && stage('hunt') === 1 && (m.kind === 'turkey' || m.kind === 'deer')) {
+    const key = m.kind === 'turkey' ? 'bowTurkey' : 'bowDeer';
+    if (!count(key)) { state.counts[key] = 1; UI.log(count('bowTurkey') && count('bowDeer') ? 'A turkey and a deer, both with the bow. Dell will want to hear it.' : `Your first ${m.kind} with a bow. Dell would nod at that.`, 'quest'); }
+  }
+  m.byBow = false;
   if (m.kind === 'raccoon' && state.quests.varmints === 1) bump('raccoons', 5, 'That is five raccoons. Go and tell Adam.');
   if (m.kind === 'bear' && state.quests.car === 3) { setStage('car', 4); UI.log('Old Blackjack is beaten. Ranger Hale should know.', 'quest'); }
   player.fighting = null;
@@ -972,9 +1261,9 @@ function stepToward(m, x, z, speed, dt) {
   const dx = x - m.x, dz = z - m.z, d = Math.hypot(dx, dz);
   if (d < 0.05) return false;
   const s = Math.min(d, speed * dt), nx = m.x + dx / d * s, nz = m.z + dz / d * s;
-  if (tileFree(nx, nz)) { m.x = nx; m.z = nz; }
-  else if (tileFree(nx, m.z)) m.x = nx;
-  else if (tileFree(m.x, nz)) m.z = nz;
+  if (landFree(nx, nz)) { m.x = nx; m.z = nz; }
+  else if (landFree(nx, m.z)) m.x = nx;
+  else if (landFree(m.x, nz)) m.z = nz;
   else return false;
   face(m, x, z);
   return true;
@@ -1002,9 +1291,9 @@ function updateMob(m, dt) {
   }
   m.moving = false;
   if (!m.target && m.hp < m.def.hp && (m.healT = (m.healT || 0) + dt) > 1.5) { m.healT = 0; m.hp++; }   // lick its wounds
-  if (!m.target && m.def.aggro && d < m.def.aggro && combatLevel() <= m.def.level * 2) m.target = player;
+  if (!m.target && m.def.aggro && d < m.def.aggro && combatLevel() <= m.def.level * 2 && !afloat && !driving) m.target = player;
   if (m.target) {
-    if (Math.hypot(m.x - m.sx, m.z - m.sz) > 45 || d > 40) { m.target = null; m.hp = m.def.hp; }     // gave up
+    if (Math.hypot(m.x - m.sx, m.z - m.sz) > 45 || d > 40) { m.target = null; m.hp = m.def.hp; m.stuck = null; }     // gave up
     else if (d > m.reach - 0.4) m.moving = stepToward(m, player.x, player.z, m.def.speed, dt);
     else {
       face(m, player.x, player.z);
@@ -1041,6 +1330,8 @@ function hurtPlayer(dmg, by) {
   floatText(player, dmg, 'hit');
   if (state.hp <= 0) {
     stopAll();
+    if (afloat) { afloat = false; setAfloat(false); state.canoe = { x: canoe.x, z: canoe.z, turn: canoe.model.rotation.y }; document.getElementById('getout').classList.add('hidden'); }
+    if (driving) getOut();
     for (const e of ents) if (e.type === 'mob') { e.target = null; if (e.def.hp) e.hp = e.def.hp; if (e.bar) e.bar.style.display = 'none'; }
     state.hp = maxHp();
     player.x = START.x; player.z = START.z; player.y = standY(player.x, player.z);
@@ -1067,7 +1358,7 @@ function equip(i) {
   const id = state.inv[i].id, slot = ITEMS[id].equip[0], old = state.gear[slot];
   state.inv[i] = old ? { id: old, n: 1 } : null;
   state.gear[slot] = id;
-  UI.log(`You put on the ${ITEMS[id].name.toLowerCase()}.`.replace('put on the pocket', 'ready your pocket').replace('put on the machete', 'ready the machete').replace('put on the bush', 'ready the bush'));
+  UI.log(`You put on the ${ITEMS[id].name.toLowerCase()}.`.replace("put on the dell's bow", "string Dell's bow. Click game to shoot from a distance").replace('put on the pocket', 'ready your pocket').replace('put on the machete', 'ready the machete').replace('put on the bush', 'ready the bush'));
 }
 function unequip(slot) {
   if (freeSlots() === 0) return UI.log('Your backpack is full.', 'bad');
@@ -1111,6 +1402,42 @@ function lightFire(logId) {
   startActivity('light', { x: place.x, z: place.z, log: logId });
 }
 
+/* Making things. Open it by clicking a shaft, feather-work or stone in the
+ * backpack. Each line of the list is something you can make right now. */
+const ANY_LOG = ['oak_log', 'cedar_log', 'pine_log'];
+const have = (id) => (id === 'anylog' ? logCount() : countItem(id));
+const canMake = (r) => Math.min(...Object.entries(r.needs).map(([id, n]) => Math.floor(have(id) / n)));
+function make(r, times) {
+  let made = 0;
+  for (let i = 0; i < times && canMake(r) > 0; i++) {
+    if (freeSlots() === 0 && !countItem(r.makes[0])) { UI.log('Your backpack is full.', 'bad'); break; }
+    for (const [id, n] of Object.entries(r.needs)) { if (id === 'anylog') takeAny(ANY_LOG, n); else removeItem(id, n); }
+    addItem(r.makes[0], r.makes[1]); made++;
+  }
+  if (!made) return;
+  player.swingT = 0.5;
+  addXp('Crafting', r.xp * made);
+  const it = ITEMS[r.makes[0]], n = made * r.makes[1];
+  UI.log(`You make ${n > 1 ? n + ' ' + it.name.toLowerCase() + 's' : (/^[aeiou]/i.test(it.name) ? 'an ' : 'a ') + it.name.toLowerCase()}.`, 'good');
+  refresh();
+}
+function openCrafting() {
+  const lv = level('Crafting'), opts = [];
+  const needText = (r) => Object.entries(r.needs).map(([id, n]) => `${n > 1 ? n + ' ' : ''}${id === 'anylog' ? 'log' : ITEMS[id].name.toLowerCase()}${n > 1 ? 's' : ''}`).join(' + ');
+  const lines = [];
+  for (const r of RECIPES) {
+    const n = canMake(r);
+    if (r.level > lv) { lines.push(`${r.name}: needs Crafting level ${r.level}.`); continue; }
+    lines.push(`${r.name}: ${needText(r)}.`);
+    if (n > 0) {
+      opts.push({ label: `${r.name}`, fn: () => { make(r, 1); openCrafting(); } });
+      if (n > 1) opts.push({ label: `${r.name} × ${Math.min(n, 20)}`, fn: () => { make(r, 20); openCrafting(); } });
+    }
+  }
+  opts.push({ label: opts.length ? 'That will do.' : 'Nothing I can make yet.' });
+  UI.dialog('Making things', `With a pocket knife and patience (Crafting level ${lv}):\n\n${lines.join('\n')}`, opts);
+}
+
 /* Dragging in the backpack: put an item in another slot, swapping if it is taken. */
 function moveItem(from, to) {
   const inv = state.inv;
@@ -1125,6 +1452,7 @@ function invClick(i) {
   else if (it.heal) eat(i);
   else if (it.equip) equip(i);
   else if (it.burn) lightFire(s.id);
+  else if (it.craft) openCrafting();
   else if (it.bait || it.lure) { state.tackle = s.id; UI.log(it.bait ? 'You put a worm on your hook.' : 'You tie the spinner on your line.'); }
   else UI.log(it.examine);
   refresh();
@@ -1140,6 +1468,7 @@ function invMenu(i, x, y) {
   if (it.heal) opts.push({ label: `Eat ${name}`, fn: act(() => eat(i)) });
   if (it.equip) opts.push({ label: `Wear ${name}`, fn: act(() => equip(i)) });
   if (it.burn) opts.push({ label: `Light a fire with ${name}`, fn: () => lightFire(s.id) });
+  if (it.burn || it.craft || s.id === 'feather') opts.push({ label: `Make something with ${name}`, fn: () => openCrafting() });
   opts.push({ label: `Drop ${name}`, fn: act(() => { dropLoot(s.id, s.n, player.x, player.z); state.inv[i] = null; }) });
   opts.push({ label: `Examine ${name}`, fn: () => UI.log(it.examine) });
   UI.menu(x, y, it.name, opts);
@@ -1152,7 +1481,7 @@ function invMenu(i, x, y) {
 const stage = (id) => state.quests[id] || 0;
 function setStage(id, s) {
   state.quests[id] = s;
-  if (s === 1) { UI.banner('New quest', QUEST_NAMES[id]); UI.log(`New quest: ${QUEST_NAMES[id]}`, 'quest'); }
+  if (s === 1) { UI.banner('New quest', QUEST_NAMES[id]); UI.log(`New quest: ${QUEST_NAMES[id]}`, 'quest'); if (QUESTS[id].start) QUESTS[id].start(); }
   if (s === DONE) { UI.banner('Quest complete!', QUEST_NAMES[id]); UI.log(`Quest complete: ${QUEST_NAMES[id]}`, 'quest'); }
   refresh();
 }
@@ -1242,6 +1571,41 @@ const QUESTS = {
       : 'Ranger Hale, by the red gate up north, is curious about something.',
   },
 };
+Object.assign(QUESTS, {
+  fireflies: {
+    npc: 'nana',
+    offer: "When your daddy was little the power went out every time it stormed, and the children would not sleep without a light. So I would send them out with a jar. A dozen fireflies will light a bedroom all night long. Take the jar. They come up out of the grass after dark, all round the yard. Bring me ten.",
+    accept: "I'll fill the jar.",
+    start() { give('jar'); },
+    remind: () => isNight() ? `${countItem('firefly')} so far? Ten makes a proper night light. They are thick out by the fence.` : "They won't show till dark, sugar. Come sit a while, or come back after sunset.",
+    ready: () => countItem('firefly') >= 10,
+    finish() { removeItem('firefly', countItem('firefly')); give('pie', 3); give('coins', 40); addXp('Foraging', 150); },
+    done: "Oh, look at them go. That is just how I remember it. We will let them out in the morning. Now, you take this pie, and don't tell your granddad there was a second one.",
+    journal: (s) => s === DONE ? "You filled Nana's jar with fireflies." : s ? `Catch 10 fireflies after dark and bring them to Nana. You have ${Math.min(10, countItem('firefly'))}.` : 'Nana, on the south side of the house, remembers how the children used to light their rooms.',
+  },
+  hunt: {
+    npc: 'dell',
+    offer: "Adam says you have been running rabbits down with a pocket knife. Lord. Here, this is a bow I made, and a dozen arrows. String it, hold it ready, and shoot from back where the animal has not seen you: the first arrow is the one that counts. You can pull most of your arrows back out afterwards. Bring down a turkey and a deer with it and I will call you a hunter.",
+    accept: "Show me how it's done.",
+    start() { give('bow'); give('arrow', 12); },
+    remind: () => `${count('bowTurkey') ? 'You have your turkey.' : 'Turkeys feed in the pasture west of here.'} ${count('bowDeer') ? 'You have your deer.' : 'Deer keep to the edge of the woods.'} When you run low, whittle shafts from a log and fletch them with turkey feathers. Click a feather in your pack.`,
+    ready: () => count('bowTurkey') >= 1 && count('bowDeer') >= 1,
+    finish() { give('arrow', 20); give('coins', 120); addXp('Hunting', 250); },
+    done: "A turkey and a deer, and I will bet neither one heard you. That is hunting. Here are some more arrows. If you ever find an old stone point, tie it on a shaft: nothing I can make flies as true.",
+    journal: (s) => s === DONE ? 'Dell taught you to hunt with a bow.' : s ? `With Dell's bow, bring down a turkey (${count('bowTurkey') ? 'done' : 'not yet'}) and a deer (${count('bowDeer') ? 'done' : 'not yet'}).` : 'Dell, the old ranch hand, sits by the equipment shed. He knows more about hunting than anybody.',
+  },
+  dig: {
+    npc: 'wren',
+    offer: "You are from the ranch house? Good, I could use the hands. People lived on this bend for a very long time, and what they dropped is still in the ground. Take this trowel. Work one of my squares, slowly, and bring me three pottery sherds and one arrowhead. I write down where each came from, and then they stay with the ranch, where they belong.",
+    accept: "I'll dig carefully.",
+    start() { give('trowel'); },
+    remind: () => `Sherds: ${Math.min(3, countItem('sherd'))} of 3. Arrowhead: ${Math.min(1, countItem('arrowhead'))} of 1. Arrowheads are scarce, so be patient. The cut banks along the river are worth a look too.`,
+    ready: () => countItem('sherd') >= 3 && countItem('arrowhead') >= 1,
+    finish() { give('fine_trowel'); give('coins', 100); addXp('Archaeology', 250); },
+    done: "Look at that. Cord-marked, every one, and the point is as sharp as the day it was made. I have them drawn and written up; they are yours to keep. Take my old trowel, it finds things. And keep looking: there are older things in this ground than arrowheads.",
+    journal: (s) => s === DONE ? 'You helped Dr. Wren record what the river left.' : s ? `Dig up 3 pottery sherds (${Math.min(3, countItem('sherd'))}) and an arrowhead (${Math.min(1, countItem('arrowhead'))}) for Dr. Wren.` : 'An archaeologist is camped in the pasture west of the compound, along the two-track.',
+  },
+});
 const text = (t) => (typeof t === 'function' ? t() : t);
 const questsOf = (npcId) => Object.entries(QUESTS).filter(([, q]) => q.npc === npcId);
 const available = ([id, q]) => stage(id) === 0 && (!q.after || stage(q.after) === DONE);
@@ -1274,6 +1638,11 @@ function talkTo(npc) {
     opts.push({ label: 'Anything else need doing?', fn: () => UI.dialog(npc.name, next[1].offer, [{ label: next[1].accept, fn: () => setStage(next[0], 1) }, { label: 'Not right now.' }]) });
   }
   if (npc.id === 'adam') opts.push({ label: "Let's see what you've got.", fn: () => UI.openShop(SHOP) });
+  if (npc.id === 'nana' && !isNight()) opts.push({ label: 'Sit on the porch with Nana until dark.', fn: () => { state.clock = 0.795; litAs = -1; UI.banner('Dusk', 'The fireflies are coming up'); UI.log('You sit and talk while the light goes. The first fireflies rise out of the grass.'); } });
+  // lost the thing they gave you? they have another
+  if (npc.id === 'dell' && stage('hunt') > 0 && !countItem('bow') && state.gear.weapon !== 'bow') { give('bow'); words = "Lost the bow? I made a spare. Look after this one."; refresh(); }
+  if (npc.id === 'wren' && stage('dig') > 0 && toolBonus('dig') < 0) { give('trowel'); words = "No trowel? Here, I always pack extra."; refresh(); }
+  if (npc.id === 'nana' && stage('fireflies') === 1 && !countItem('jar')) { give('jar'); words = "Lost my jar? There is another under the sink. Here."; refresh(); }
   opts.push({ label: 'Goodbye.' });
   UI.dialog(npc.name, words, opts);
 }
@@ -1335,7 +1704,11 @@ function slowUpdate() {
     else if (e.type === 'mob' && !e.dead && dist(e, player) < 120) dots.push({ x: e.x, z: e.z, colour: '#e2574c' });
     else if (e.type === 'dog') dots.push({ x: e.x, z: e.z, colour: '#ffffff' });
   }
+  if (truck) dots.push({ x: truck.x, z: truck.z, colour: '#9ad0ff' });
+  if (canoe) dots.push({ x: canoe.x, z: canoe.z, colour: '#ff6a5a' });
   UI.minimap(mapBase, dots, player, 1 / world.cell);
+  document.getElementById('clock').textContent = clockLabel();
+  findPainted();
   UI.compass(cam.yaw);
 }
 
@@ -1360,6 +1733,8 @@ function frame(now) {
   cam.yaw += turn * 1.8 * dt;
   cam.pitch = clamp(cam.pitch + tilt * 1.0 * dt, 0.25, 1.4);
 
+  updateLight(dt);
+  const night = isNight();
   updatePlayer(dt);
   for (const e of ents) {
     if (e.type === 'mob') updateMob(e, dt);
@@ -1368,6 +1743,17 @@ function frame(now) {
       e.model.position.set(e.x, e.y, e.z);
       M.animateAnimal(e.model, time, moving);
     } else if (e.type === 'fish') M.animateFishingSpot(e.model, time + e.x);
+    else if (e.type === 'firefly') {
+      e.dead = !(night && time > e.backAt);
+      e.model.visible = !e.dead && !creating;
+      if (!e.dead) {                                         // drifting and blinking
+        const t = time * 0.35 + e.phase;
+        e.x = e.hx + Math.sin(t) * 2.2 + Math.sin(t * 2.3) * 0.8; e.z = e.hz + Math.cos(t * 0.8) * 2.2;
+        e.model.position.set(e.x, e.y + 1.0 + Math.sin(t * 1.9) * 0.45, e.z);
+        const blink = Math.max(0, Math.sin(time * 1.6 + e.phase * 7));
+        e.model.userData.halo.scale.setScalar(0.35 + blink * 0.9);
+      }
+    }
     else if (e.type === 'cook' && e.model && e.model.userData.flame) e.model.userData.flame.scale.y = 1 + Math.sin(time * 11) * 0.18;
     else if (e.flame) e.flame.scale.y = 1 + Math.sin(time * 9 + e.x) * 0.2;
     else if (e.type === 'npc') {
@@ -1443,6 +1829,7 @@ async function start() {
   populate();
   buildScenery(scene);
   makeTruck();
+  makeCanoe();
   makeGates();                               // after everything is placed, so shut gates don't strand anything
 
   const p = nearestFree(state.x, state.z) || START;
@@ -1450,6 +1837,8 @@ async function start() {
   dressPlayer();
   scene.add(marker);
   marker.visible = false;
+  marker.material.userData.glow = true;
+  findPainted();
 
   UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator, toggleRun, moveItem });
   refresh();
@@ -1463,7 +1852,10 @@ async function start() {
   else UI.log(`Welcome back to the ranch, ${state.look.name}.`, 'quest');
 
   // handy for testing from the browser console
-  window.game = { get state() { return state; }, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav, reelIn,
+  window.game = { get state() { return state; }, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav, reelIn, launch, stepOut, getIn, getOut, talkTo, startActivity, attack,
+                  tick(n) { for (let i = 0; i < n; i++) { time += 0.05; updatePlayer(0.05); for (const e of ents) if (e.type === 'mob') updateMob(e, 0.05); } },   // run the game forward quickly
+                  openCrafting, catchFirefly,
+                  get truck() { return truck; }, get canoe() { return canoe; }, get afloat() { return afloat; },
                   tp(x, z) { stopAll(); player.x = x; player.z = z; player.y = standY(x, z); } };
   requestAnimationFrame(frame);
 }

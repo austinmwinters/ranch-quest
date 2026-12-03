@@ -7,8 +7,10 @@ import { ICONS, SKILL_ICONS } from './icons.js';
 
 /* ------------------------------------------------------------- skills */
 export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining', 'Endurance',
+                       'Hunting', 'Crafting', 'Archaeology', 'Driving', 'Canoeing',
                        'Attack', 'Strength', 'Defence', 'Health'];
 export const SKILL_ICON = { Woodcutting: '🪓', Firemaking: '🔥', Fishing: '🎣', Cooking: '🍳', Foraging: '🧺', Mining: '⛏️', Endurance: '🥾',
+                            Hunting: '🏹', Crafting: '🔨', Archaeology: '🏺', Driving: '🛻', Canoeing: '🛶',
                             Attack: '⚔️', Strength: '💪', Defence: '🛡️', Health: '❤️' };
 export const MAX_LEVEL = 60;
 
@@ -26,7 +28,9 @@ export function levelForXp(xp) {
  * heal   = eating it restores this much health
  * tool   = [kind, bonus]  (a better tool makes the job go faster)
  * burn   = [Firemaking level needed, experience, seconds the fire lasts]
- * equip  = [slot, attack bonus, strength bonus, defence bonus]            */
+ * equip  = [slot, attack bonus, strength bonus, defence bonus]
+ * bow    = it shoots arrows from a distance (see Hunting)
+ * arrow  = extra damage this kind of arrow does                           */
 export const ITEMS = {
   coins:        { name: 'Coins', icon: '🪙', stack: true, value: 1, examine: 'Folding money, more or less.' },
 
@@ -40,6 +44,23 @@ export const ITEMS = {
   knife:        { name: 'Pocket knife', icon: '🔪', value: 10, equip: ['weapon', 2, 2, 0], examine: 'Every ranch kid has one.' },
   machete:      { name: 'Machete', icon: '🗡️', value: 180, equip: ['weapon', 9, 8, 0], examine: 'For clearing brush, and whatever is in it.' },
   bush_hook:    { name: 'Bush hook', icon: '🪝', value: 700, equip: ['weapon', 16, 18, 0], examine: 'A long-handled brush blade.' },
+
+  bow:          { name: "Dell's bow", icon: '🏹', value: 0, equip: ['weapon', 0, 0, 0], bow: true, examine: 'A hickory bow Dell made himself. Hold it ready and click game to shoot from a distance. It needs arrows.' },
+  shaft:        { name: 'Arrow shaft', icon: '➖', stack: true, value: 1, craft: true, examine: 'A straight stick, whittled smooth. Add a feather to make an arrow.' },
+  arrow:        { name: 'Arrow', icon: '➶', stack: true, value: 3, arrow: 0, craft: true, examine: 'A fletched arrow with a fire-hardened point.' },
+  flint_arrow:  { name: 'Stone-tipped arrow', icon: '🔺', stack: true, value: 0, arrow: 4, craft: true, examine: 'An arrow tipped with an old stone point. It hits hard and flies true.' },
+  toolbox:      { name: 'Toolbox', icon: '🧰', value: 60, tool: ['wrench', 0.3], examine: 'Wrenches, wire, tape and a jug of water. Makes fixing the truck much quicker.' },
+  trowel:       { name: 'Trowel', icon: '🥄', value: 0, tool: ['dig', 0], examine: "A mason's pointing trowel, for scraping the dirt away a little at a time." },
+  fine_trowel:  { name: "Dr. Wren's trowel", icon: '🥄', value: 0, tool: ['dig', 0.15], examine: 'Worn thin and sharp from thirty years of digs.' },
+  jar:          { name: 'Mason jar', icon: '🫙', value: 0, examine: "Nana's jar, with holes punched in the lid. For catching fireflies after dark." },
+  firefly:      { name: 'Firefly', icon: '✨', stack: true, value: 0, examine: 'It blinks green in the jar. Let them go in the morning.' },
+  pie:          { name: "Nana's pecan pie", icon: '🥧', stack: true, value: 30, heal: 14, examine: 'Still warm. Nothing better on this earth.' },
+
+  flake:        { name: 'Stone flake', icon: '◽', stack: true, value: 0, craft: true, examine: 'A sharp chip of chert, struck off by somebody making a tool a very long time ago.' },
+  sherd:        { name: 'Pottery sherd', icon: '🏺', stack: true, value: 0, examine: 'A piece of a clay pot, with lines pressed into it before it was fired.' },
+  arrowhead:    { name: 'Arrowhead', icon: '🔻', stack: true, value: 0, craft: true, examine: 'A small stone point, chipped to an edge on both sides. Somebody hunted here long before the ranch.' },
+  spear_point:  { name: 'Spear point', icon: '🔻', stack: true, value: 0, examine: 'A long stone point, far older than the arrowheads. Thousands of years old.' },
+  stone_axe:    { name: 'Stone axe head', icon: '🪨', value: 0, examine: 'A ground and polished stone axe head. Dr. Wren calls it a celt. Very rare.' },
 
   straw_hat:    { name: 'Straw hat', icon: '👒', value: 30, equip: ['head', 0, 0, 1], examine: 'Keeps the sun off.' },
   ranger_hat:   { name: "Ranger's hat", icon: '🤠', value: 300, equip: ['head', 1, 0, 5], examine: 'A gift from Ranger Hale.' },
@@ -58,12 +79,14 @@ export const ITEMS = {
   raw_perch:    { name: 'Raw perch', icon: '🐟', value: 6, raw: 'perch', examine: 'A river perch.' },
   raw_bass:     { name: 'Raw bass', icon: '🐟', value: 16, raw: 'bass', examine: 'A fat largemouth bass.' },
   raw_catfish:  { name: 'Raw catfish', icon: '🐡', value: 30, raw: 'catfish', examine: 'A whiskered channel cat.' },
+  raw_flathead: { name: 'Raw flathead', icon: '🐡', value: 80, raw: 'flathead', examine: 'A flathead catfish as long as your arm, out of the deep channel.' },
   raw_gar:      { name: 'Raw gar', icon: '🐊', value: 55, raw: 'gar', examine: 'Long, armoured and full of teeth.' },
   bluegill:     { name: 'Fried bluegill', icon: '🍤', value: 9, heal: 3, examine: 'Crispy.' },
   perch:        { name: 'Fried perch', icon: '🍤', value: 11, heal: 4, examine: 'Crispy.' },
   bass:         { name: 'Grilled bass', icon: '🍤', value: 28, heal: 8, examine: 'Supper.' },
   catfish:      { name: 'Fried catfish', icon: '🍤', value: 52, heal: 13, examine: 'With cornmeal. The best.' },
   gar:          { name: 'Fried gar balls', icon: '🍤', value: 90, heal: 17, examine: 'A river-bottom delicacy.' },
+  flathead:     { name: 'Fried flathead', icon: '🍤', value: 130, heal: 20, examine: 'Enough to feed the whole table.' },
   burnt_fish:   { name: 'Burnt food', icon: '⚫', value: 0, examine: 'Not even the dogs want it.' },
 
   pecans:       { name: 'Pecans', icon: '🥜', stack: true, value: 2, heal: 1, examine: 'From the orchard.' },
@@ -79,7 +102,7 @@ export const ITEMS = {
   venison:      { name: 'Venison steak', icon: '🍖', value: 38, heal: 10, examine: 'Seared on the smoker.' },
 
   shell:        { name: 'Armadillo shell', icon: '🐚', value: 8, examine: 'An armadillo left this behind.' },
-  feather:      { name: 'Turkey feather', icon: '🪶', stack: true, value: 3, examine: 'Barred brown and black.' },
+  feather:      { name: 'Turkey feather', icon: '🪶', stack: true, value: 3, craft: true, examine: 'Barred brown and black.' },
   snakeskin:    { name: 'Snakeskin', icon: '🐍', value: 18, examine: 'Dry and patterned.' },
   rattle:       { name: 'Rattlesnake rattle', icon: '🪇', value: 40, examine: 'Eleven buttons long.' },
   deer_hide:    { name: 'Deer hide', icon: '🟫', value: 30, examine: 'Soft tan buckskin.' },
@@ -95,7 +118,7 @@ for (const id in ITEMS) if (ICONS[id]) ITEMS[id].icon = ICONS[id];
 
 /* What each raw fish or meat needs to be cooked, and the experience it gives. */
 export const COOKING = { bluegill: [1, 25], perch: [1, 28], rabbit: [1, 30], turkey: [3, 40], venison: [6, 55],
-                         bass: [8, 60], catfish: [16, 100], gar: [26, 140] };
+                         bass: [8, 60], catfish: [16, 100], gar: [26, 140], flathead: [22, 160] };
 
 /* Fish: level needed, experience, item. */
 export const FISH = {
@@ -104,6 +127,7 @@ export const FISH = {
   bass:     { level: 10, xp: 50, item: 'raw_bass' },
   catfish:  { level: 20, xp: 90, item: 'raw_catfish' },
   gar:      { level: 30, xp: 130, item: 'raw_gar' },
+  flathead: { level: 15, xp: 160, item: 'raw_flathead' },      // only from a canoe, out in the channel
 };
 
 /* Where you fish matters. Every fishing spot is one of these kinds of water.
@@ -116,11 +140,13 @@ export const WATERS = {
               examine: 'Shade under the trees, where bugs drop in. Bass like to wait in places like this.' },
   shallows: { name: 'Weedy shallows', cast: 4.2, snag: 0.03, fish: { bluegill: 5, perch: 4, bass: 1.5 },
               examine: 'Warm, shallow water over weeds. Thick with panfish.' },
+  channel:  { name: 'River channel', cast: 5, snag: 0.04, fish: { flathead: 4, catfish: 4, gar: 3, bass: 2 }, boat: true,
+              examine: 'The middle of the river, far from either bank. The biggest fish lie out here. You would need a canoe.' },
 };
 /* What is on your hook matters too: how keen each fish is on it (1 = normal). */
 export const TACKLE = {
-  worms:   { catfish: 3, bluegill: 1.5, perch: 0.8, gar: 0.6, bass: 0.35 },
-  spinner: { bass: 3, perch: 1.8, gar: 1.2, bluegill: 0.6, catfish: 0.15 },
+  worms:   { catfish: 3, flathead: 2.5, bluegill: 1.5, perch: 0.8, gar: 0.6, bass: 0.35 },
+  spinner: { bass: 3, flathead: 0.5, perch: 1.8, gar: 1.2, bluegill: 0.6, catfish: 0.15 },
 };
 
 /* Trees, by kind number (see world.js). */
@@ -174,7 +200,7 @@ export const MOBS = {
 
 /* What Adam the ranch hand sells: item and price. */
 export const SHOP = [
-  ['matches', 8], ['worms', 6], ['spinner', 30], ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
+  ['matches', 8], ['worms', 6], ['toolbox', 90], ['arrow', 8], ['spinner', 30], ['pickaxe', 60], ['good_axe', 180], ['felling_axe', 750], ['spinning_rod', 320],
   ['machete', 260], ['bush_hook', 1000],
   ['straw_hat', 45], ['gloves', 60], ['boots', 220], ['jacket', 520],
 ];
@@ -187,9 +213,23 @@ export const PLACES = [
   ['The Prettiest Place in Oklahoma', 956, 202, 85], ['The River Bend', 1430, 1845, 70],
 ];
 
+/* Things you can make. needs = what it uses up, makes = [item, how many]. */
+export const RECIPES = [
+  { name: 'Whittle arrow shafts', level: 1, xp: 12, needs: { anylog: 1 }, makes: ['shaft', 6] },
+  { name: 'Fletch an arrow', level: 1, xp: 10, needs: { shaft: 1, feather: 1 }, makes: ['arrow', 1] },
+  { name: 'Make a stone-tipped arrow', level: 5, xp: 45, needs: { shaft: 1, feather: 1, arrowhead: 1 }, makes: ['flint_arrow', 1] },
+  { name: 'Knap a point from a stone flake', level: 15, xp: 60, needs: { flake: 3 }, makes: ['arrowhead', 1] },
+];
+
+/* What careful digging can turn up: [item, Archaeology level needed, how common, experience]. */
+export const FINDS = [
+  ['flake', 1, 60, 15], ['sherd', 1, 26, 35], ['arrowhead', 1, 5, 80], ['spear_point', 15, 4, 160], ['stone_axe', 25, 1.5, 300],
+];
+
 export const QUEST_NAMES = {
   supper: 'Supper Time', wood: 'Winter Wood', dogs: 'Round Up the Dogs',
   mark: 'A Hundred in a Day', varmints: 'Pecan Thieves', car: 'The Old Car',
+  fireflies: 'A Jar of Fireflies', hunt: "Dell's Way", dig: 'What the River Left',
 };
 
 /* Choices offered when someone builds their character. */

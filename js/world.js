@@ -170,6 +170,56 @@ export function openTile(x, z) {
   if (tx >= 0 && tz >= 0 && tx < nav.w && tz < nav.h) nav.blocked[tz * nav.w + tx] = 0;
 }
 
+/* Afloat: in a canoe the "walking" grid is swapped for one where only water
+ * deep enough to float in is open. Everything that finds routes then works
+ * on the river instead of the land. */
+let landNav = null, waterNav = null;
+export function setAfloat(on) {
+  if (on === !!nav.afloat) return;
+  if (on) {
+    landNav = { blocked: nav.blocked, reach: nav.reach };
+    if (!waterNav) {
+      const { w, h } = nav, b = new Uint8Array(w * h);
+      for (let tz = 0; tz < h; tz++) for (let tx = 0; tx < w; tx++) {
+        const x = (tx + 0.5) * TILE, z = (tz + 0.5) * TILE;
+        b[tz * w + tx] = (waterLevel(x, z) - ground(x, z) > 0.3 && !onDam(x, z, 2.5) && !onBridge(x, z, 1.2)) ? 0 : 1;
+      }
+      waterNav = { blocked: b, reach: new Uint8Array(w * h) };
+    }
+    nav.blocked = waterNav.blocked; nav.reach = waterNav.reach; nav.afloat = true;
+  } else {
+    waterNav.reach = nav.reach;
+    nav.blocked = landNav.blocked; nav.reach = landNav.reach; nav.afloat = false;
+  }
+}
+/* Is this spot open dry ground? (True answer even while you are in the canoe.) */
+export function landFree(x, z) {
+  const tx = Math.floor(x / TILE), tz = Math.floor(z / TILE);
+  if (tx < 0 || tz < 0 || tx >= nav.w || tz >= nav.h) return false;
+  return !(nav.afloat ? landNav.blocked : nav.blocked)[tz * nav.w + tx];
+}
+/* The nearest dry spot you can walk on within `r` metres, or null (used to step out of the canoe). */
+export function nearestLand(x, z, r) {
+  let best = null, bestD = 1e9;
+  const grid = nav.afloat ? landNav : nav;
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const tx = Math.floor(x / TILE) + dx, tz = Math.floor(z / TILE) + dz, d = dx * dx + dz * dz;
+    if (d > r * r || d >= bestD || tx < 0 || tz < 0 || tx >= nav.w || tz >= nav.h) continue;
+    if (grid.reach[tz * nav.w + tx]) { bestD = d; best = { x: (tx + 0.5) * TILE, z: (tz + 0.5) * TILE }; }
+  }
+  return best;
+}
+/* The nearest floatable water within `r` metres, or null (used to launch the canoe). */
+export function nearestWater(x, z, r) {
+  let best = null, bestD = 1e9;
+  for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const px = x + dx, pz = z + dz, d = dx * dx + dz * dz;
+    if (d > r * r || d >= bestD) continue;
+    if (waterLevel(px, pz) - ground(px, pz) > 0.45 && !onDam(px, pz, 2.5) && !onBridge(px, pz, 1.2)) { bestD = d; best = { x: Math.floor(px) + 0.5, z: Math.floor(pz) + 0.5 }; }
+  }
+  return best;
+}
+
 /* Work out which tiles can be walked to from the starting point. */
 export function computeReach(x, z) {
   const { w, h, blocked } = nav, reach = nav.reach = new Uint8Array(w * h);

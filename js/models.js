@@ -235,6 +235,7 @@ export function makeFire(withLogs = false) {
   }
   const a = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 5), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
   const b = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 5), new THREE.MeshBasicMaterial({ color: 0xffd84a }));
+  a.material.userData.glow = b.material.userData.glow = true;        // fire stays bright after dark
   a.position.y = 0.5; b.position.y = 0.42;
   g.add(a, b);
   g.userData = { flame: a };
@@ -304,4 +305,54 @@ export function makeMarker() {
     new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
   m.rotation.x = -Math.PI / 2;
   return m;
+}
+
+/* A red canoe you can paddle. Its bow points +z. */
+export function makeCanoe() {
+  const g = new THREE.Group(), RED = 0xb8352a, IN = 0x8a2a22, WOOD = 0xb08a52;
+  g.add(box(0.86, 0.1, 3.4, IN, 0, 0.05, 0), box(0.08, 0.38, 3.4, RED, 0.43, 0.24, 0), box(0.08, 0.38, 3.4, RED, -0.43, 0.24, 0));
+  for (const s of [1, -1]) {                                   // the ends draw in to a point
+    g.add(box(0.6, 0.4, 0.5, RED, 0, 0.25, s * 1.9), box(0.34, 0.42, 0.45, RED, 0, 0.27, s * 2.3), box(0.12, 0.46, 0.3, RED, 0, 0.3, s * 2.6));
+  }
+  g.add(box(0.8, 0.05, 0.22, WOOD, 0, 0.36, 0.9), box(0.8, 0.05, 0.22, WOOD, 0, 0.36, -0.9), box(0.8, 0.04, 0.08, WOOD, 0, 0.42, 0));
+  return g;
+}
+
+const glowMat = (hex, opacity = 1) => {
+  const m = new THREE.MeshBasicMaterial({ color: hex, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+  m.userData.glow = true;                                      // stays bright after dark
+  return m;
+};
+/* A firefly: a bright speck with a soft halo. userData.halo pulses. */
+export function makeFirefly() {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(new THREE.SphereGeometry(0.1, 6, 4), glowMat(0xf2ff8a));
+  const halo = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), glowMat(0xc8f050, 0.3));
+  g.add(core, halo);
+  g.userData.halo = halo;
+  return g;
+}
+
+/* One square of an archaeologist's dig: pegs, string, and scraped earth. */
+export function makeDigSquare(roped = true) {
+  const g = new THREE.Group();
+  g.add(box(1.9, 0.06, 1.9, 0x6b5238, 0, 0.03, 0), box(1.5, 0.05, 1.5, 0x574230, 0.05, 0.05, -0.05), box(0.5, 0.05, 0.4, 0x7a6248, -0.4, 0.07, 0.4));
+  if (roped) {
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) g.add(box(0.06, 0.4, 0.06, 0xd8c8a0, x, 0.2, z));
+    for (const s of [1, -1]) g.add(box(2, 0.02, 0.02, 0xf2f2e8, 0, 0.34, s), box(0.02, 0.02, 2, 0xf2f2e8, s, 0.34, 0));
+  }
+  return g;
+}
+
+/* The dig camp: a canvas wall tent, a sifting screen on legs and a folding table. */
+export function makeDigCamp() {
+  const g = new THREE.Group(), CANVAS = 0xd9d0b4, POLE = 0x8a7250;
+  g.add(box(3.2, 1.3, 3.8, CANVAS, 0, 0.65, 0));
+  for (const s of [1, -1]) { const side = box(2.0, 0.08, 3.9, 0xcfc6a8, s * 0.82, 1.72, 0); side.rotation.z = -s * 0.62; g.add(side); }
+  g.add(box(0.9, 1.1, 0.05, 0x3a3428, 0, 0.55, 1.91));
+  g.add(box(1.2, 0.08, 0.8, POLE, 3.4, 0.9, 0.8), box(1.0, 0.03, 0.6, 0x9a9a92, 3.4, 0.95, 0.8));
+  for (const [x, z] of [[2.85, 0.45], [3.95, 0.45], [2.85, 1.15], [3.95, 1.15]]) g.add(box(0.06, 0.9, 0.06, POLE, x, 0.45, z));
+  g.add(box(1.6, 0.06, 0.8, 0xb8a888, 3.3, 0.75, -1.4), box(0.3, 0.2, 0.25, 0x7a8a9a, 3.0, 0.88, -1.4), box(0.4, 0.04, 0.3, 0xf2f2e8, 3.6, 0.8, -1.4));
+  for (const [x, z] of [[2.6, -1.7], [4.0, -1.7], [2.6, -1.1], [4.0, -1.1]]) g.add(box(0.05, 0.75, 0.05, 0x6a6a6a, x, 0.375, z));
+  return g;
 }
