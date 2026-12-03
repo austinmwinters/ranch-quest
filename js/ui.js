@@ -272,6 +272,7 @@ export const UI = {
         '<b>Click a log</b> in your backpack to light a campfire, then click the fire to cook.',
         '<b>The truck</b> by the carport can be driven: click it. Rough ground wears it out, and it can break down; click it to fix it. <b>The red canoe</b> at the landing can be paddled: click it, then click the water. Press <b>E</b> to get out of either.',
         '<b>Hunting:</b> Dell gives you a bow. Wear it, keep arrows in your pack, and click game to shoot from a distance.',
+        '<b>Building:</b> mend sagging fences (click one with a log and an axe in your pack) to learn, then carry stone and logs up to the cabin site and click it.',
         '<b>Making things:</b> click a feather, arrow shaft or stone flake in your backpack, or right-click a log.',
         '<b>Night</b> falls every so often. Sleep in a bed to skip to morning.',
         'Talk to <b>Granddad</b> by the house to get started.',

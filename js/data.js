@@ -7,10 +7,10 @@ import { ICONS, SKILL_ICONS } from './icons.js';
 
 /* ------------------------------------------------------------- skills */
 export const SKILLS = ['Woodcutting', 'Firemaking', 'Fishing', 'Cooking', 'Foraging', 'Mining', 'Endurance',
-                       'Hunting', 'Crafting', 'Archaeology', 'Driving', 'Canoeing',
+                       'Hunting', 'Crafting', 'Building', 'Archaeology', 'Driving', 'Canoeing',
                        'Attack', 'Strength', 'Defence', 'Health'];
 export const SKILL_ICON = { Woodcutting: '🪓', Firemaking: '🔥', Fishing: '🎣', Cooking: '🍳', Foraging: '🧺', Mining: '⛏️', Endurance: '🥾',
-                            Hunting: '🏹', Crafting: '🔨', Archaeology: '🏺', Driving: '🛻', Canoeing: '🛶',
+                            Hunting: '🏹', Crafting: '🔨', Building: '🏠', Archaeology: '🏺', Driving: '🛻', Canoeing: '🛶',
                             Attack: '⚔️', Strength: '💪', Defence: '🛡️', Health: '❤️' };
 export const MAX_LEVEL = 60;
 
@@ -226,10 +226,19 @@ export const FINDS = [
   ['flake', 1, 60, 15], ['sherd', 1, 26, 35], ['arrowhead', 1, 5, 80], ['spear_point', 15, 4, 160], ['stone_axe', 25, 1.5, 300],
 ];
 
+/* The cabin goes up in four stages. Each needs a Building level, one kind of
+ * material, and so many of it; every piece set in place earns experience. */
+export const CABIN = [
+  { name: 'the foundation', level: 5, need: 'stone', n: 12, xp: 25, each: 'You bed a stone in the footing.', done: 'The foundation is level and square.' },
+  { name: 'the walls', level: 5, need: 'anylog', n: 40, xp: 30, each: 'You notch a log and roll it up onto the wall.', done: 'The walls are up, nine logs high.' },
+  { name: 'the roof', level: 8, need: 'pine_log', n: 16, xp: 50, each: 'You split a pine log into boards and nail them down.', done: 'The roof is on. It would keep the rain off now.' },
+  { name: 'the door, porch and chimney', level: 10, need: 'cedar_log', n: 10, xp: 60, each: 'You plane a cedar board and fit it.', done: 'You hang the door. The cabin is finished.' },
+];
+
 export const QUEST_NAMES = {
   supper: 'Supper Time', wood: 'Winter Wood', dogs: 'Round Up the Dogs',
   mark: 'A Hundred in a Day', varmints: 'Pecan Thieves', car: 'The Old Car',
-  fireflies: 'A Jar of Fireflies', hunt: "Dell's Way", dig: 'What the River Left',
+  cabin: 'A Cabin at the Prettiest Place', fireflies: 'A Jar of Fireflies', hunt: "Dell's Way", dig: 'What the River Left',
 };
 
 /* Choices offered when someone builds their character. */

@@ -495,7 +495,7 @@ function drawTree(t) {
     treeMatrix(t, 1);
     tmpM.scale(tmpS.set(Math.max(0.5, t.height * 0.035), Math.min(t.height * 0.3, 3.5) / 0.6, Math.max(0.5, t.height * 0.035)));
     t.stumps.setMatrixAt(t.slot, tmpM);
-  } else t.stumps.setMatrixAt(t.slot, treeMatrix(t, t.alive ? 0 : 1));
+  } else t.stumps.setMatrixAt(t.slot, treeMatrix(t, t.alive || t.cleared ? 0 : 1));      // (cleared for good: no stump left)
   t.stumps.instanceMatrix.needsUpdate = true;
 }
 export function setTreeAlive(t, alive) { t.alive = alive; drawTree(t); }

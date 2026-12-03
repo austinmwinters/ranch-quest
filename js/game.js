@@ -14,7 +14,7 @@ import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zo
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
-import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
@@ -494,6 +494,33 @@ function populate() {
              examine: 'The river has cut into the bank here and the dirt is crumbling out. Old things wash out of banks like this.' });
   }
 
+  // the cabin site at the Prettiest Place: the flattest reachable ground near the middle of it
+  {
+    const [, px0, pz0] = PLACES[6];
+    let best = null, bestRough = 1e9;
+    for (let dz = -36; dz <= 36; dz += 4) for (let dx = -36; dx <= 36; dx += 4) {
+      const x = px0 + dx, z = pz0 + dz;
+      if (!nav.reach[Math.floor(z / TILE) * nav.w + Math.floor(x / TILE)]) continue;
+      let lo = 1e9, hi = -1e9;
+      for (const [a, b] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4], [4, 4], [-4, -4]]) { const h = ground(x + a, z + b); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      const rough = hi - lo + Math.hypot(dx, dz) * 0.01;
+      if (rough < bestRough) { bestRough = rough; best = { x, z }; }
+    }
+    if (best) makeCabin(best.x, best.z);
+  }
+  // sagging stretches of fence to mend: practice for anybody learning to build
+  for (let i = 0, made = 0; i * 4 < world.fences.length && made < 16; i += 23) {
+    const F = world.fences, k = i * 4, mx = (F[k] + F[k + 2]) / 2, mz = (F[k + 1] + F[k + 3]) / 2;
+    const p = nearestFree(mx, mz, 4);
+    if (!p || ents.some(e => e.sag && Math.hypot(e.x - mx, e.z - mz) < 90)) continue;
+    made++;
+    const e = { type: 'thing', sag: true, name: 'Sagging fence', x: p.x, z: p.z, r: 1.2, h: 1.4, reach: 2.6, model: M.makeSaggingPost(), backAt: 0,
+                examine: 'A post has rotted off at the ground and the wire hangs slack. A fresh post would fix it.' };
+    e.model.rotation.y = -Math.atan2(F[k + 3] - F[k + 1], F[k + 2] - F[k]);
+    e.use = { label: 'Mend', fn: () => mendFence(e) };
+    addEnt(e);
+  }
+
   // rocks to mine
   ROCKS.forEach(([x, z, ore]) => {
     const p = spot(x, z);
@@ -639,6 +666,55 @@ function stepOut() {
   return true;
 }
 
+/* ---------------------------------------------------------------- building
+ * Mending fence is how you learn. The cabin is the real job: four stages,
+ * each needing a Building level and a pile of one material carried up to the
+ * site. Click the site to set in place whatever you are carrying. */
+function mendFence(e) {
+  if (e.dead) return;
+  if (!logCount()) return UI.log('You need a log to cut a new post from.');
+  if (toolBonus('axe') < 0) return UI.log('You need an axe to shape a post.');
+  takeAny(ANY_LOG, 1);
+  player.swingT = 0.6;
+  addXp('Building', 60);
+  e.dead = true; e.model.visible = false; e.backAt = time + 300;
+  UI.log('You cut a post, tamp it in and pull the wire tight. Good as new.', 'good');
+  refresh();
+}
+let cabin = null;
+const cabinState = () => (state.cabin = state.cabin || { stage: 0, placed: 0 });
+function makeCabin(x, z) {
+  cabin = { type: 'thing', name: 'Cabin site', x, z, r: 3.4, h: 2.5, reach: 5.2, examine: '' };
+  cabin.use = { label: 'Build at', fn: () => (cabinState().stage >= CABIN.length ? rest() : startActivity('build', cabin)) };
+  for (const t of world.treeList) if (Math.hypot(t.x - x, t.z - z) < 7) { t.cleared = true; t.respawn = Infinity; t.alive = false; }   // the site itself is clear
+  addEnt(cabin);
+  showCabin();
+}
+function showCabin() {
+  const c = cabinState(), done = c.stage >= CABIN.length;
+  if (cabin.model) scene.remove(cabin.model);
+  cabin.model = M.makeCabin(c.stage);
+  cabin.model.rotation.y = Math.PI / 2;                       // the door and porch look east, out over the river
+  cabin.model.position.set(cabin.x, cabin.y, cabin.z);
+  scene.add(cabin.model);
+  cabin.name = done ? 'Log cabin' : c.stage ? 'Cabin (unfinished)' : 'Cabin site';
+  cabin.use.label = done ? 'Rest in' : 'Build at';
+  cabin.examine = done ? 'Your cabin at the Prettiest Place in Oklahoma. You built every log of it.'
+    : c.stage === 0 ? 'Four stakes and a string line on the only level ground up here. Somebody meant to build.'
+    : `${CABIN[c.stage - 1].done} Next: ${CABIN[c.stage].name}.`;
+  if (c.stage >= 2) {                                         // once the walls are up you can't walk through it
+    for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) blockTile(cabin.x + dx, cabin.z + dz);
+    if (Math.abs(player.x - cabin.x) < 3 && Math.abs(player.z - cabin.z) < 3) { player.x = cabin.x + 4.5; player.z = cabin.z; player.y = standY(player.x, player.z); }
+    computeReach(START.x, START.z);
+  }
+  if (done) {                                                 // and the view east is cut open again, the way it used to be
+    for (const t of world.treeList) {
+      const dx = t.x - cabin.x, dz = t.z - cabin.z;
+      if (dx > 3 && dx < 80 && Math.abs(dz) < 9 + dx * 0.55 && !t.cleared) { t.cleared = true; t.respawn = Infinity; setTreeAlive(t, false); }
+    }
+  }
+}
+
 /* ---------------------------------------------------------------- gates
  * Red pipe gates in the fences. Click one to swing it open or shut. A shut
  * gate is solid, like the fence either side of it. */
@@ -702,6 +778,7 @@ function pick(clientX, clientY) {
     if (t >= 0 && t < bestT) { bestT = t; best = e; }
   }
   for (const tr of world.treeList) {
+    if (tr.cleared) continue;
     // quick reject: is the tree anywhere near the ray's path over the ground?
     const t = tr.alive && !tr.hidden ? rayHit(o, d, tr.x, tr.y, tr.z, tr.h, tr.r) : tr.alive ? rayHit(o, d, tr.x, tr.y, tr.z, 3, 0.5) : rayHit(o, d, tr.x, tr.y, tr.z, 0.7, 0.6);
     if (t >= 0 && t < bestT) { bestT = t; best = tr; }
@@ -988,7 +1065,15 @@ function updatePlayer(dt) {
 function startActivity(type, target) {
   const a = { type, target, timer: 1.4, anim: type === 'fish' ? 'fish' : type === 'cook' || type === 'forage' || type === 'light' ? 'idle' : 'swing' };
 
-  if (type === 'dig') {
+  if (type === 'build') {
+    const c = cabinState(), S = CABIN[c.stage];
+    if (!S) return;
+    if (stage('cabin') === 0) return UI.log('Somebody has staked out a cabin here and never built it. Granddad would know about that.');
+    if (level('Building') < S.level) return UI.log(`You need Building level ${S.level} for ${S.name}. Mending sagging fence is good practice: look along the fence lines.`, 'bad');
+    if (!have(S.need)) return UI.log(`For ${S.name} you need ${S.n - c.placed} more ${materialName(S.need)}. You have none with you.`);
+    a.timer = 1.0;
+    UI.log(`You set to work on ${S.name}.`);
+  } else if (type === 'dig') {
     if (toolBonus('dig') < 0) return UI.log('Best not to go hacking holes in it. Dr. Wren, at the dig camp west of the compound, can show you how it is done properly.');
     if (target.emptyUntil > time) return UI.log('This spot has been worked down as far as it should go for now. Try another, or come back later.');
     UI.log('You kneel and scrape the dirt back with the trowel, a thin layer at a time.');
@@ -1102,6 +1187,19 @@ function updateActivity(dt) {
     return stop('The fire catches. Click it to cook.', 'good');
   }
   if (a.type === 'cook' && !ents.includes(t)) return stop('The fire has burned out.');
+  if (a.type === 'build') {
+    a.timer = 1.1;
+    const c = cabinState(), S = CABIN[c.stage];
+    if (!S || !have(S.need)) return stop(S ? `That is all the ${materialName(S.need)} you brought: ${c.placed} of ${S.n} for ${S.name}.` : '');
+    if (S.need === 'anylog') takeAny(ANY_LOG, 1); else removeItem(S.need, 1);
+    c.placed++; addXp('Building', S.xp);
+    if (c.placed < S.n) { if (c.placed % 4 === 1) UI.log(`${S.each} ${c.placed} of ${S.n}.`); return refresh(); }
+    c.stage++; c.placed = 0;
+    showCabin(); saveState();
+    UI.banner(c.stage >= CABIN.length ? 'The cabin is built!' : 'Cabin: ' + S.name + ' done', c.stage >= CABIN.length ? 'Go and tell Granddad' : 'Next: ' + CABIN[c.stage].name);
+    if (c.stage >= CABIN.length) UI.log('You cut back the brush on the east side, and there it is: the whole bend of the river, the way Granddad remembers it.', 'quest');
+    return stop(S.done, 'good');
+  }
   if (a.type === 'dig') {
     a.timer = 1.7;
     if (!roll('Archaeology', 1, toolBonus('dig'))) return;
@@ -1406,6 +1504,7 @@ function lightFire(logId) {
 /* Making things. Open it by clicking a shaft, feather-work or stone in the
  * backpack. Each line of the list is something you can make right now. */
 const ANY_LOG = ['oak_log', 'cedar_log', 'pine_log'];
+const materialName = (id) => (id === 'anylog' ? 'logs (any kind)' : ITEMS[id].name.toLowerCase() + 's');
 const have = (id) => (id === 'anylog' ? logCount() : countItem(id));
 const canMake = (r) => Math.min(...Object.entries(r.needs).map(([id, n]) => Math.floor(have(id) / n)));
 function make(r, times) {
@@ -1572,7 +1671,18 @@ const QUESTS = {
       : 'Ranger Hale, by the red gate up north, is curious about something.',
   },
 };
+const cabinNeeds = () => { const c = cabinState(), S = CABIN[c.stage]; return S ? `${S.name}: ${c.placed} of ${S.n} ${materialName(S.need)} (Building level ${S.level})` : 'finished'; };
 Object.assign(QUESTS, {
+  cabin: {
+    npc: 'granddad', after: 'wood',
+    offer: "You know the Prettiest Place in Oklahoma? Up on the bluff east of here, where you could see the whole bend of the river before it grew over. I staked out a cabin up there forty years ago and never laid a stone. I'm too old to build it now. You're not. It wants a stone footing, log walls, a pine roof, and cedar for the door and porch. You'll need to know what you're doing first, so mend some fence until your hands learn it.",
+    accept: "I'll build your cabin.",
+    remind: () => `Still at it? Next is ${cabinNeeds()}. Carry the stuff up and click the site. River rocks for stone; the overlook is all pine and cedar.`,
+    ready: () => cabinState().stage >= CABIN.length,
+    finish() { give('coins', 400); addXp('Building', 600); give('pie', 2); },
+    done: "You built it. And you cut the view back open. I have looked at that spot in my head for forty years. It's yours, you hear? Sleep up there whenever you like. Nana sent pie.",
+    journal: (s) => s === DONE ? 'You built the cabin at the Prettiest Place in Oklahoma. You can rest there.' : s ? (cabinState().stage >= CABIN.length ? 'The cabin is built. Tell Granddad.' : `Build the cabin at the Prettiest Place (on the bluff to the east). Next is ${cabinNeeds()}. Mend sagging fences to raise Building.`) : 'Granddad has more chores once the woodpile is full.',
+  },
   fireflies: {
     npc: 'nana',
     offer: "When your daddy was little the power went out every time it stormed, and the children would not sleep without a light. So I would send them out with a jar. A dozen fireflies will light a bedroom all night long. Take the jar. They come up out of the grass after dark, all round the yard. Bring me ten.",
@@ -1683,13 +1793,14 @@ let hoverTick = 0, slowTick = 0, regenT = 0, saveT = 0, last = 0;
 
 function slowUpdate() {
   // trees grow back, rocks refill, dropped things fade away
-  for (const t of world.treeList) if (!t.alive && time > t.respawn) setTreeAlive(t, true);
+  for (const t of world.treeList) if (!t.alive && time > t.respawn) setTreeAlive(t, true);      // (cleared ones have no respawn time)
   for (const e of [...ents]) {
     if (e.type === 'rock' && e.emptyUntil && time > e.emptyUntil) { e.emptyUntil = 0; e.model.scale.setScalar(1); }
     if (e.type === 'loot' && (e.ttl -= 0.5) <= 0) removeEnt(e);
     if (e.fire && (e.ttl -= 0.5) <= 0) { removeEnt(e); if (dist(e, player) < 12) UI.log('The campfire burns down to ash.'); }
     else if (e.fire && e.ttl < 12) e.model.scale.setScalar(0.5 + e.ttl / 24);       // dying down
     if (e.type === 'npc') e.mark.textContent = npcMark(e);
+    if (e.sag && e.dead && time > e.backAt) { e.dead = false; e.model.visible = true; }
   }
   // arriving somewhere new
   PLACES.forEach(([name, x, z, r], i) => {
@@ -1829,6 +1940,7 @@ async function start() {
   mapBase = minimapImage();
   populate();
   buildScenery(scene);
+  for (const t of world.treeList) if (t.cleared) setTreeAlive(t, false);      // the cabin site (trees were not drawn yet when it was staked out)
   makeTruck();
   makeCanoe();
   makeGates();                               // after everything is placed, so shut gates don't strand anything
@@ -1855,7 +1967,7 @@ async function start() {
   // handy for testing from the browser console
   window.game = { get state() { return state; }, player, ents, world, cam, walkTo, give, addXp, refresh, pick, optionsFor, findPath, nav, reelIn, launch, stepOut, getIn, getOut, talkTo, startActivity, attack,
                   tick(n) { for (let i = 0; i < n; i++) { time += 0.05; updatePlayer(0.05); for (const e of ents) if (e.type === 'mob') updateMob(e, 0.05); } },   // run the game forward quickly
-                  openCrafting, catchFirefly,
+                  openCrafting, catchFirefly, get cabin() { return cabin; },
                   get truck() { return truck; }, get canoe() { return canoe; }, get afloat() { return afloat; },
                   tp(x, z) { stopAll(); player.x = x; player.z = z; player.y = standY(x, z); } };
   requestAnimationFrame(frame);

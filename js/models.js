@@ -356,3 +356,49 @@ export function makeDigCamp() {
   for (const [x, z] of [[2.6, -1.7], [4.0, -1.7], [2.6, -1.1], [4.0, -1.1]]) g.add(box(0.05, 0.75, 0.05, 0x6a6a6a, x, 0.375, z));
   return g;
 }
+
+/* The log cabin at the Prettiest Place, as far as it has been built.
+ * stage 0 = staked out, 1 = stone foundation, 2 = log walls, 3 = roofed,
+ * 4 = finished (door, porch, chimney). The door and porch face +z. */
+export function makeCabin(stage) {
+  const g = new THREE.Group(), W = 5.4, D = 4.4, STONE = 0x8c8880, LOG = 0x8a6238, LOG2 = 0x7a5630, ROOF = 0x5a4a38;
+  if (stage === 0) {
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) g.add(box(0.07, 0.6, 0.07, 0xd8c8a0, x * W / 2, 0.3, z * D / 2));
+    for (const s of [1, -1]) g.add(box(W, 0.02, 0.02, 0xf2f2e8, 0, 0.5, s * D / 2), box(0.02, 0.02, D, 0xf2f2e8, s * W / 2, 0.5, 0));
+    return g;
+  }
+  g.add(box(W + 0.3, 0.5, D + 0.3, STONE, 0, 0.1, 0));
+  for (let i = 0; i < 10; i++) g.add(box(0.5, 0.2, 0.35, i % 2 ? 0x9a968c : 0x7c7870, -W / 2 + 0.3 + i * 0.53, 0.3, D / 2 + 0.1));
+  if (stage >= 2) {
+    for (let i = 0; i < 9; i++) {                             // nine courses of logs, corners crossing
+      const y = 0.5 + i * 0.28, c = i % 2 ? LOG : LOG2, door = stage >= 2 && i < 7;
+      g.add(box(W + 0.5, 0.26, 0.28, c, 0, y, -D / 2), box(0.28, 0.26, D + 0.5, c, W / 2, y + 0.02, 0), box(0.28, 0.26, D + 0.5, c, -W / 2, y + 0.02, 0));
+      if (door) g.add(box(W / 2 - 0.3, 0.26, 0.28, c, -W / 4 - 0.4, y, D / 2), box(W / 2 - 0.3, 0.26, 0.28, c, W / 4 + 0.4, y, D / 2));
+      else g.add(box(W + 0.5, 0.26, 0.28, c, 0, y, D / 2));
+    }
+  }
+  if (stage >= 3) {
+    for (const s of [1, -1]) { const r = box(W + 1.0, 0.14, 3.3, ROOF, 0, 3.85, s * 1.35); r.rotation.x = s * 0.6; g.add(r); }
+    for (const s of [1, -1]) for (let i = 0; i < 4; i++) g.add(box(0.28, 0.26, D - 0.6 - i * 1.0, i % 2 ? LOG : LOG2, s * W / 2, 3.05 + i * 0.28, 0));
+    g.add(box(W + 1.1, 0.16, 0.2, 0x4a3c2c, 0, 4.72, 0));
+  }
+  if (stage >= 4) {
+    g.add(box(1.0, 1.9, 0.1, 0x5a3c24, 0, 1.45, D / 2 + 0.02), box(0.08, 0.08, 0.08, 0xd8b84a, 0.35, 1.4, D / 2 + 0.1));
+    g.add(box(W + 0.3, 0.14, 1.7, 0x9a7a4c, 0, 0.5, D / 2 + 1.0));                                   // porch
+    for (const s of [1, -1]) g.add(box(0.16, 2.2, 0.16, LOG, s * (W / 2 - 0.1), 1.6, D / 2 + 1.7));
+    const pr = box(W + 1.0, 0.12, 2.0, ROOF, 0, 2.95, D / 2 + 1.0); pr.rotation.x = 0.28; g.add(pr);
+    g.add(box(1.1, 5.2, 0.9, STONE, -W / 2 - 0.5, 2.6, -0.4), box(1.3, 0.25, 1.1, 0x7c7870, -W / 2 - 0.5, 5.2, -0.4));   // chimney
+    g.add(box(0.9, 0.7, 0.06, 0xbcd4e0, W / 2 + 0.15, 1.9, 0), box(1.05, 0.08, 0.1, LOG2, W / 2 + 0.16, 2.3, 0));       // a window looking out
+    g.add(box(0.5, 0.9, 0.5, LOG, 1.6, 1.0, D / 2 + 1.2), box(0.6, 0.08, 0.6, LOG2, 1.6, 1.0, D / 2 + 1.2));           // a stump to sit on
+  }
+  return g;
+}
+
+/* A stretch of fence that has sagged: a leaning post and loose wire. */
+export function makeSaggingPost() {
+  const g = new THREE.Group();
+  const post = box(0.12, 1.5, 0.12, 0x685c4c, 0.25, 0.65, 0); post.rotation.z = -0.5; g.add(post);
+  const w1 = box(1.8, 0.03, 0.03, 0x8a867e, 0, 0.5, 0); w1.rotation.z = 0.18; g.add(w1);
+  const w2 = box(1.8, 0.03, 0.03, 0x8a867e, 0, 0.25, 0.05); w2.rotation.z = -0.1; g.add(w2);
+  return g;
+}
