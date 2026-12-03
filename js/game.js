@@ -9,7 +9,7 @@
  *   game.js    (this file) everything that happens when you click
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zoneAt, onDam, onBridge, findPath, nearestFree,
+import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zoneAt, onDam, onBridge, findPath, clearView, nearestFree,
          tileFree, computeReach, blockTile, openTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
@@ -211,6 +211,10 @@ function updateCamera() {
   const floor = Math.max(ground(camera.position.x, camera.position.z), waterLevel(camera.position.x, camera.position.z)) + 1.5;
   if (camera.position.y < floor) camera.position.y = floor;
   camera.lookAt(tx, ty, tz);
+  // trees in the way step aside: a narrow gap outdoors, the whole yard when you are in a building
+  const c = camera.position;
+  if (indoors >= 0) clearView(c.x, c.y, c.z, tx, ty, tz, 5, 11);
+  else clearView(c.x, c.y, c.z, tx, ty, tz, 0.8, 0);
 }
 
 /* Words that float up from something (damage numbers, experience). */
@@ -535,7 +539,7 @@ function pick(clientX, clientY) {
   }
   for (const tr of world.treeList) {
     // quick reject: is the tree anywhere near the ray's path over the ground?
-    const t = tr.alive ? rayHit(o, d, tr.x, tr.y, tr.z, tr.h, tr.r) : rayHit(o, d, tr.x, tr.y, tr.z, 0.7, 0.6);
+    const t = tr.alive && !tr.hidden ? rayHit(o, d, tr.x, tr.y, tr.z, tr.h, tr.r) : tr.alive ? rayHit(o, d, tr.x, tr.y, tr.z, 3, 0.5) : rayHit(o, d, tr.x, tr.y, tr.z, 0.7, 0.6);
     if (t >= 0 && t < bestT) { bestT = t; best = tr; }
   }
   return { target: best, ground: g };

@@ -381,13 +381,51 @@ function treeMatrix(t, scale) {
   return tmpM.compose(tmpP.set(t.x, t.y - 0.1, t.z), tmpQ, tmpS.set(scale, scale, scale));
 }
 
-/* Show a tree standing, or as a stump after it has been cut down. */
-export function setTreeAlive(t, alive) {
-  t.alive = alive;
-  t.mesh.setMatrixAt(t.slot, treeMatrix(t, alive ? t.height : 0));
+/* Show a tree standing, as a stump after it has been cut down, or (when it is
+ * in the way of the camera) as just a bare trunk so you can see past it. */
+function drawTree(t) {
+  t.mesh.setMatrixAt(t.slot, treeMatrix(t, t.alive && !t.hidden ? t.height : 0));
   t.mesh.instanceMatrix.needsUpdate = true;
-  t.stumps.setMatrixAt(t.slot, treeMatrix(t, alive ? 0 : 1));
+  if (t.alive && t.hidden && t.trunk > 0) {                   // a bare pole marks where the tree stands
+    treeMatrix(t, 1);
+    tmpM.scale(tmpS.set(0.55, Math.min(t.height * 0.3, 3) / 0.6, 0.55));
+    t.stumps.setMatrixAt(t.slot, tmpM);
+  } else t.stumps.setMatrixAt(t.slot, treeMatrix(t, t.alive ? 0 : 1));
   t.stumps.instanceMatrix.needsUpdate = true;
+}
+export function setTreeAlive(t, alive) { t.alive = alive; drawTree(t); }
+
+/* Clear away the trees that stand between the camera and the player.
+ * `margin` is how much extra room to clear either side of the line of sight;
+ * `around` clears a circle round the player as well (used indoors). */
+const CROWN = [0.26, 0.34, 0.26, 0.46, 0.75];          // how wide each kind of tree is, per metre of height
+const TREE_CELL = 16;
+let treeCells = null, hiddenTrees = new Set();
+export function clearView(cx, cy, cz, px, py, pz, margin, around) {
+  if (!treeCells) {
+    treeCells = new Map();
+    for (const t of world.treeList) {
+      const key = Math.floor(t.x / TREE_CELL) + ':' + Math.floor(t.z / TREE_CELL);
+      if (!treeCells.has(key)) treeCells.set(key, []);
+      treeCells.get(key).push(t);
+    }
+  }
+  const dx = px - cx, dz = pz - cz, len2 = dx * dx + dz * dz || 1;
+  const pad = Math.max(margin, around) + 14;
+  const now = new Set();
+  for (let gz = Math.floor((Math.min(cz, pz) - pad) / TREE_CELL); gz <= Math.floor((Math.max(cz, pz) + pad) / TREE_CELL); gz++)
+    for (let gx = Math.floor((Math.min(cx, px) - pad) / TREE_CELL); gx <= Math.floor((Math.max(cx, px) + pad) / TREE_CELL); gx++)
+      for (const t of treeCells.get(gx + ':' + gz) || []) {
+        const wide = CROWN[t.kind] * t.height;
+        if (Math.hypot(t.x - px, t.z - pz) < around + wide) { now.add(t); continue; }
+        const s = Math.max(0, Math.min(1, ((t.x - cx) * dx + (t.z - cz) * dz) / len2));      // nearest point on the line of sight
+        if (Math.hypot(cx + dx * s - t.x, cz + dz * s - t.z) > wide + margin) continue;
+        if (cy + (py - cy) * s > t.y + t.height + 1) continue;                               // the camera sees over it
+        now.add(t);
+      }
+  for (const t of hiddenTrees) if (!now.has(t)) { t.hidden = false; drawTree(t); }
+  for (const t of now) if (!hiddenTrees.has(t)) { t.hidden = true; drawTree(t); }
+  hiddenTrees = now;
 }
 
 export function buildScene(scene) {
