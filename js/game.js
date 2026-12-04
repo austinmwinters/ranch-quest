@@ -1836,14 +1836,10 @@ function updateHover() {
 }
 
 /* ---------- music: which tune fits where the player is ---------- */
-const musicBtn = document.getElementById('music');
-function showMusic() { musicBtn.classList.toggle('on', Music.on); musicBtn.title = (Music.on ? 'Music is on' : 'Music is off') + ' (M key)'; }
-function toggleMusic() { UI.log(Music.toggle() ? 'Music on.' : 'Music off.'); showMusic(); }
-musicBtn.addEventListener('click', toggleMusic);
-Music.onTune = (name) => UI.log('\u266a ' + name, 'tune');
+function toggleMusic() { Music.toggle(); UI.render(); }
+Music.onTune = () => { if (UI.tab === 'music') UI.render(); };
 addEventListener('pointerdown', () => Music.wake());
 addEventListener('keydown', () => Music.wake());
-showMusic();
 let musicT = 0;
 function updateMusic(dt) {
   if ((musicT -= dt) > 0) return;

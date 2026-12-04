@@ -257,8 +257,8 @@ const AHEAD = 1.5;                         // seconds of notes to line up in adv
 const compiled = {};
 let playing = null;                        // { id, notes, length, start, i, loops, gain, ends }
 let scene = 'roam', wanted = 'roam', wantedSince = 0, turn = 0, restUntil = 0;
-let on = true, timer = null;
-try { on = localStorage.getItem('ranchquest-music') !== 'off'; } catch (e) { /* ignore */ }
+let on = true, timer = null, pinned = null, vol = 0.8;
+try { on = localStorage.getItem('ranchquest-music') !== 'off'; const v = parseFloat(localStorage.getItem('ranchquest-volume')); if (v >= 0 && v <= 1) vol = v; } catch (e) { /* ignore */ }
 
 function stopTune(fade = 0.8) {
   if (!playing) return;
@@ -276,12 +276,12 @@ function startTune(id) {
 function pump() {
   if (!ctx || !on) return;
   const now = ctx.currentTime;
-  if (wanted !== scene && (wanted === 'fight' || now - wantedSince > 2.5)) {         // moved somewhere new
+  if (!pinned && wanted !== scene && (scene === null || wanted === 'fight' || now - wantedSince > 2.5)) {         // moved somewhere new
     scene = wanted; turn = 0; restUntil = 0; stopTune(scene === 'fight' ? 0.3 : 1.2);
   }
   if (!playing) {
     if (now < restUntil) return;
-    const list = SCENES[scene]; startTune(list[turn++ % list.length]);
+    const list = SCENES[scene]; startTune(pinned || list[turn++ % list.length]);
   }
   const p = playing;
   while (p.loops > 0) {
@@ -309,7 +309,7 @@ export const Music = {
       if (!AC) return;
       ctx = new AC();
       const squash = ctx.createDynamicsCompressor();
-      master = ctx.createGain(); master.gain.value = 1.3;
+      master = ctx.createGain(); master.gain.value = 1.6 * vol;
       master.connect(squash).connect(ctx.destination);
       noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -327,6 +327,22 @@ export const Music = {
     try { localStorage.setItem('ranchquest-music', on ? 'on' : 'off'); } catch (e) { /* ignore */ }
     if (on) { this.wake(); restUntil = 0; } else if (ctx) stopTune(0.3);
     return on;
+  },
+  /* For the Music tab: every tune, the one playing, and the one the player has chosen (or none). */
+  get list() { return Object.keys(TUNES).map(id => ({ id, name: TUNES[id].name })); },
+  get playing() { return playing ? playing.id : null; },
+  get pinned() { return pinned; },
+  /* Play one tune over and over, or pass nothing to go back to following the player around. */
+  pick(id) {
+    pinned = id || null; scene = pinned ? scene : null; turn = 0; restUntil = 0;
+    if (!on) this.toggle(); else this.wake();
+    if (ctx) stopTune(0.3);
+  },
+  get volume() { return vol; },
+  set volume(v) {
+    vol = Math.min(1, Math.max(0, v));
+    try { localStorage.setItem('ranchquest-volume', String(vol)); } catch (e) { /* ignore */ }
+    if (master) master.gain.value = 1.6 * vol;
   },
   get debug() { return { ctx, master, playing, scene, wanted, TUNES, SCENES }; },
 };

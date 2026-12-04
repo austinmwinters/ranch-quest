@@ -4,6 +4,7 @@
  * It only shows things; the game rules live in game.js.
  */
 import { TAB_ICONS, RUN_ICON } from './icons.js';
+import { Music } from './music.js';
 import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, xpForLevel, levelForXp } from './data.js';
 
 // True north is about 5 degrees clockwise of straight up the map (the aerial
@@ -257,6 +258,32 @@ export const UI = {
       body.appendChild(el('div', 'small', 'Attack helps you hit more often, Strength hits harder, Defence makes creatures miss.'));
     }
 
+    if (this.tab === 'music') {
+      body.appendChild(el('h3', '', 'Music'));
+      const row = el('div', 'music-row');
+      const onoff = el('button', Music.on ? 'on' : '', Music.on ? 'On' : 'Off');
+      onoff.title = 'Turn the music on or off (M key)';
+      onoff.onclick = () => { Music.toggle(); this.render(); };
+      const slider = el('input'); slider.type = 'range'; slider.min = 0; slider.max = 100; slider.value = Math.round(Music.volume * 100);
+      slider.title = 'Volume'; slider.oninput = () => { Music.volume = slider.value / 100; };
+      row.appendChild(onoff); row.appendChild(el('span', '', 'Volume')); row.appendChild(slider);
+      body.appendChild(row);
+      const auto = el('div', 'music-row');
+      const follow = el('button', Music.pinned ? '' : 'on', 'Follow me');
+      follow.title = 'Let the tune change with where you are and what you are doing';
+      follow.onclick = () => { Music.pick(null); this.render(); };
+      auto.appendChild(follow); auto.appendChild(el('span', '', Music.pinned ? 'Playing your pick on repeat.' : 'The tune changes as you go.'));
+      body.appendChild(auto);
+      const list = el('div', 'tunes');
+      for (const t of Music.list) {
+        const b = el('button', Music.on && Music.playing === t.id ? 'now' : '', (Music.on && Music.playing === t.id ? '\u266a ' : '') + t.name);
+        b.onclick = () => { Music.pick(t.id); this.render(); };
+        list.appendChild(b);
+      }
+      body.appendChild(list);
+      body.appendChild(el('div', 'small', 'Click a tune to play it on repeat.'));
+    }
+
     if (this.tab === 'help') {
       body.appendChild(el('h3', '', 'How to play'));
       body.appendChild(el('div', 'small', [
@@ -275,7 +302,7 @@ export const UI = {
         '<b>Building:</b> mend sagging fences (click one with a log and an axe in your pack) to learn, then carry stone and logs up to the cabin site and click it.',
         '<b>Making things:</b> click a feather, arrow shaft or stone flake in your backpack, or right-click a log.',
         '<b>Night</b> falls every so often. Sleep in a bed to skip to morning.',
-        '<b>Music:</b> the tune changes with where you are and what you are doing. Press <b>M</b> or the \u266a button to turn it off.',
+        '<b>Music:</b> the tune changes with where you are and what you are doing. Pick tunes, change the volume or turn it off in the <b>\u266a</b> tab, or press <b>M</b>.',
         'Talk to <b>Granddad</b> by the house to get started.',
         'The game saves by itself.',
       ].join('<br><br>')));

@@ -279,6 +279,9 @@ const scroll = () => svg(
 const question = () => svg(
   `<circle cx="16" cy="16" r="12.5" fill="#4a78c2" ${S}/>` +
   `<path d="M11.5 12.5 C11.5 7, 20.5 7, 20.5 12.5 C20.5 16, 16 15.5, 16 19.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="16" cy="24" r="1.9" fill="#fff"/>`);
+const note = () => svg(
+  `<path d="M12 7 L25 4.5 V9.5 L12 12 Z" fill="#ffd75e" ${S}/><path d="M12 8 V23 M25 6 V20.5" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>` +
+  `<ellipse cx="9" cy="23.5" rx="4.2" ry="3.2" fill="#ffd75e" ${S}/><ellipse cx="22" cy="21" rx="4.2" ry="3.2" fill="#ffd75e" ${S}/>`);
 
 const running = () => svg(
   `<path d="M3 11 H9 M2 16 H7 M4 21 H9" stroke="#fff" stroke-width="1.8" stroke-linecap="round" opacity="0.85"/>` +
@@ -291,4 +294,4 @@ export const SKILL_ICONS = {
   Mining: pickaxe(), Attack: crossed(), Strength: fist(), Defence: shield(), Health: heart(),
 };
 export const RUN_ICON = running();
-export const TAB_ICONS = { inv: backpack(), skills: bars(), quests: scroll(), gear: shield(), help: question() };
+export const TAB_ICONS = { inv: backpack(), skills: bars(), quests: scroll(), gear: shield(), help: question(), music: note() };
