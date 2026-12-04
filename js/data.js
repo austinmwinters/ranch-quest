@@ -81,6 +81,8 @@ export const ITEMS = {
   raw_bass:     { name: 'Raw bass', icon: '🐟', value: 16, raw: 'bass', examine: 'A fat largemouth bass.' },
   raw_catfish:  { name: 'Raw catfish', icon: '🐡', value: 30, raw: 'catfish', examine: 'A whiskered channel cat.' },
   raw_flathead: { name: 'Raw flathead', icon: '🐡', value: 80, raw: 'flathead', examine: 'A flathead catfish as long as your arm, out of the deep channel.' },
+  raw_crappie:  { name: 'Raw crappie', icon: '🐟', value: 22, raw: 'crappie', examine: 'A slab crappie, silver and speckled. They school up in still water.' },
+  raw_bowfin:   { name: 'Raw bowfin', icon: '🐟', value: 70, raw: 'bowfin', examine: 'A bowfin, older than the dinosaurs and twice as mean. Folks here call it a grinnel.' },
   raw_gar:      { name: 'Raw gar', icon: '🐊', value: 55, raw: 'gar', examine: 'Long, armoured and full of teeth.' },
   bluegill:     { name: 'Fried bluegill', icon: '🍤', value: 9, heal: 3, examine: 'Crispy.' },
   perch:        { name: 'Fried perch', icon: '🍤', value: 11, heal: 4, examine: 'Crispy.' },
@@ -88,6 +90,8 @@ export const ITEMS = {
   catfish:      { name: 'Fried catfish', icon: '🍤', value: 52, heal: 13, examine: 'With cornmeal. The best.' },
   gar:          { name: 'Fried gar balls', icon: '🍤', value: 90, heal: 17, examine: 'A river-bottom delicacy.' },
   flathead:     { name: 'Fried flathead', icon: '🍤', value: 130, heal: 20, examine: 'Enough to feed the whole table.' },
+  crappie:      { name: 'Fried crappie', icon: '🍤', value: 40, heal: 11, examine: 'The best eating fish there is. Ask anybody.' },
+  bowfin:       { name: 'Smoked bowfin', icon: '🍤', value: 110, heal: 18, examine: 'Takes a patient cook. Worth it.' },
   burnt_fish:   { name: 'Burnt food', icon: '⚫', value: 0, examine: 'Not even the dogs want it.' },
 
   pecans:       { name: 'Pecans', icon: '🥜', stack: true, value: 2, heal: 1, examine: 'From the orchard.' },
@@ -120,7 +124,8 @@ ITEMS.lucky_rod.icon = ITEMS.spinning_rod.icon;
 
 /* What each raw fish or meat needs to be cooked, and the experience it gives. */
 export const COOKING = { bluegill: [1, 25], perch: [1, 28], rabbit: [1, 30], turkey: [3, 40], venison: [6, 55],
-                         bass: [8, 60], catfish: [16, 100], gar: [26, 140], flathead: [22, 160] };
+                         bass: [8, 60], catfish: [16, 100], gar: [26, 140], flathead: [22, 160],
+                         crappie: [10, 70], bowfin: [20, 130] };
 
 /* Fish: level needed, experience, item. */
 export const FISH = {
@@ -129,7 +134,9 @@ export const FISH = {
   bass:     { level: 10, xp: 50, item: 'raw_bass' },
   catfish:  { level: 20, xp: 90, item: 'raw_catfish' },
   gar:      { level: 30, xp: 130, item: 'raw_gar' },
-  flathead: { level: 15, xp: 160, item: 'raw_flathead' },      // only from a canoe, out in the channel
+  flathead: { level: 15, xp: 160, item: 'raw_flathead' },
+  crappie:  { level: 12, xp: 70, item: 'raw_crappie' },        // only in the still water of the slough
+  bowfin:   { level: 22, xp: 150, item: 'raw_bowfin' },        // likewise      // only from a canoe, out in the channel
 };
 
 /* Where you fish matters. Every fishing spot is one of these kinds of water.
@@ -142,6 +149,8 @@ export const WATERS = {
               examine: 'Shade under the trees, where bugs drop in. Bass like to wait in places like this.' },
   shallows: { name: 'Weedy shallows', cast: 4.2, snag: 0.03, fish: { bluegill: 5, perch: 4, bass: 1.5 },
               examine: 'Warm, shallow water over weeds. Thick with panfish.' },
+  slough:   { name: 'Still backwater', cast: 6.5, snag: 0.1, fish: { crappie: 5, bowfin: 2.5, bluegill: 2, bass: 1.5, catfish: 1 },
+              examine: 'Dead-still water under the trees, green with lily pads. Crappie school here, and something bigger rolls now and then. Mind the snags.' },
   channel:  { name: 'River channel', cast: 5, snag: 0.04, fish: { flathead: 4, catfish: 4, gar: 3, bass: 2 }, boat: true,
               examine: 'The middle of the river, far from either bank. The biggest fish lie out here. You would need a canoe.' },
 };
@@ -213,7 +222,20 @@ export const PLACES = [
   ['The Compound', 525, 720, 75], ['The Dam', 564, 800, 22], ['The Pecan Orchard', 258, 495, 84],
   ["Mark's Pond", 950, 822, 49], ['The 5-Acre Pond', 714, 381, 61], ['The Pond With No Name', 540, 393, 40],
   ['The Prettiest Place in Oklahoma', 956, 202, 85], ['The River Bend', 1430, 1845, 70],
+  ['The Slough', 362, 190, 70],
 ];
+
+/* The slough: a dead-end backwater beside the river in the north-west, behind a long thin island.
+ * This line runs down its middle (x, z in metres). The water there is still, and holds its own fish. */
+export const SLOUGH = [[304, 300], [316, 280], [326, 260], [340, 240], [350, 220], [358, 200], [368, 180], [374, 160], [380, 140], [384, 120], [388, 100], [385, 82]];
+export function inSlough(x, z, half = 16) {
+  for (let i = 0; i + 1 < SLOUGH.length; i++) {
+    const [ax, az] = SLOUGH[i], [bx, bz] = SLOUGH[i + 1], dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    if (Math.hypot(x - ax - dx * t, z - az - dz * t) < half) return true;
+  }
+  return false;
+}
 
 /* Things you can make. needs = what it uses up, makes = [item, how many]. */
 export const RECIPES = [

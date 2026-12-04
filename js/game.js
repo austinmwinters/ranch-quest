@@ -14,7 +14,7 @@ import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zo
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
-import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, inSlough, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 import { Music } from './music.js';
 
@@ -432,6 +432,7 @@ function populate() {
       if (depth >= 0.8 && !standNear(x, z, 13)) kind = 'channel';
       else if (depth >= 0.8 && !standNear(x, z, 5) && standNear(x, z, WATERS.deep.cast - 1.2)) kind = 'deep';
       else if (standNear(x, z, WATERS.shade.cast - 1.2)) kind = shaded(x, z) ? 'shade' : 'shallows';
+      if (kind && inSlough(x, z)) kind = 'slough';             // the still backwater has its own fish
       if (kind) found.push({ x, z, kind, order: seeded(gx * 1.37 + gz * 9.1) });
     }
   }
@@ -2065,7 +2066,7 @@ function updateMusic(dt) {
   musicT = 0.5;
   const near = (i) => Math.hypot(player.x - PLACES[i][1], player.z - PLACES[i][2]) < PLACES[i][3];
   Music.setScene(player.fighting ? 'fight' : driving ? 'drive' : afloat ? 'river' : indoors >= 0 ? 'indoors'
-    : near(6) ? 'prettiest' : isNight() ? 'night' : near(0) ? 'compound' : near(2) || near(3) || near(4) || near(5) ? 'quiet' : 'roam');
+    : near(6) ? 'prettiest' : isNight() ? 'night' : near(0) ? 'compound' : near(2) || near(3) || near(4) || near(5) || near(8) ? 'quiet' : 'roam');
 }
 
 function frame(now) {

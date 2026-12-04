@@ -8,6 +8,7 @@
  * +z is south, +y is up.
  */
 import * as THREE from '../vendor/three.module.min.js';
+import { inSlough } from './data.js';
 
 // Colours in this game are written exactly as they should appear on screen.
 THREE.ColorManagement.enabled = false;
@@ -592,16 +593,24 @@ export function buildScene(scene) {
     }
   const farAt = (x, z) => far[clamp(z, 0, gh - 1) * gw + clamp(x, 0, gw - 1)];
   const cornerDepth = (x, z) => Math.min(farAt(x - 1, z - 1), farAt(x, z - 1), farAt(x - 1, z), farAt(x, z));
-  const wp = [], wc = [], wu = [];
+  let wp = [], wc = [], wu = [];
+  const flowing = [wp, wc, wu], still = [[], [], []], pads = [];      // the slough is drawn apart, so its water can lie still
   const point = (x, y, z, c) => { wp.push(x, y, z); wc.push(c[0], c[1], c[2], c[3]); wu.push(x / 11, z / 11); };
   const mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-  const SHALLOW = [0.50, 0.66, 0.55, 0.30], RIVER = [0.10, 0.30, 0.30, 0.94], POND = [0.13, 0.27, 0.40, 0.95], WHITE = [0.93, 0.96, 0.96, 0.9];
+  const SHALLOW = [0.50, 0.66, 0.55, 0.30], RIVER = [0.10, 0.30, 0.30, 0.94], POND = [0.13, 0.27, 0.40, 0.95], BACKWATER = [0.13, 0.24, 0.13, 0.96], WHITE = [0.93, 0.96, 0.96, 0.9];
   for (let z = 0; z < gh; z++) {
     for (let x = 0; x < gw; x++) {
       const zone = zoneOf(x, z);
       if (zone < 10) continue;
       const y = world.waterLevels[zone - 10], x0 = x * cell, x1 = x0 + cell, z0 = z * cell, z1 = z0 + cell;
-      const deep = zone >= 10 + world.firstPond ? POND : RIVER;
+      const slough = inSlough(x * cell + cell / 2, z * cell + cell / 2);
+      [wp, wc, wu] = slough ? still : flowing;
+      const deep = slough ? BACKWATER : zone >= 10 + world.firstPond ? POND : RIVER;
+      if (slough) for (let k = 0; k < 5; k++) {                // lily pads, thickest near the banks
+        const r1 = Math.sin((x * 12.9898 + z * 78.233 + k * 37.7) * 43758.5453), r2 = Math.sin((x * 93.989 + z * 67.345 + k * 11.1) * 24634.6345);
+        const px = x0 + (r1 - Math.floor(r1)) * cell, pz = z0 + (r2 - Math.floor(r2)) * cell;
+        if (cornerDepth(x, z) < 3.2 - k * 0.6) pads.push(px, y + 0.03, pz, 0.2 + (r1 * 7 - Math.floor(r1 * 7)) * 0.22);
+      }
       const tone = (cx, cz) => { const t = Math.min(1, cornerDepth(cx, cz) / 3); return mixc(SHALLOW, deep, t * t * (3 - 2 * t)); };
       const a = [x0, y, z0, tone(x, z)], b = [x0, y, z1, tone(x, z + 1)], c = [x1, y, z1, tone(x + 1, z + 1)], d = [x1, y, z0, tone(x + 1, z)];
       for (const p of [a, b, c, a, c, d]) point(p[0], p[1], p[2], p[3]);
@@ -612,10 +621,27 @@ export function buildScene(scene) {
       if (south >= 10 && south !== zone) fall([x0, z1], [x1, z1], world.waterLevels[south - 10]);
     }
   }
+  [wp, wc, wu] = flowing;
   const water = new THREE.BufferGeometry();
   water.setAttribute('position', new THREE.BufferAttribute(new Float32Array(wp), 3));
   water.setAttribute('color', new THREE.BufferAttribute(new Float32Array(wc), 4));
   water.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(wu), 2));
+  if (still[0].length) {                                     // the slough: same water, but nothing moves on it
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(still[0]), 3));
+    g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(still[1]), 4));
+    scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, depthWrite: false })));
+    const pad = new THREE.CircleGeometry(1, 7, 0.5, Math.PI * 2 - 1).rotateX(-Math.PI / 2);      // a disc with a notch out of it
+    const lilies = new THREE.InstancedMesh(pad, new THREE.MeshBasicMaterial({ color: 0x4f8a3a }), pads.length / 4);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), col = new THREE.Color();
+    for (let i = 0; i < pads.length; i += 4) {
+      const s = pads[i + 3];
+      m4.compose(new THREE.Vector3(pads[i], pads[i + 1], pads[i + 2]), q.setFromAxisAngle(up, pads[i] * 7.3), new THREE.Vector3(s, 1, s));
+      lilies.setMatrixAt(i / 4, m4);
+      lilies.setColorAt(i / 4, col.setHSL(0.27 + (s - 0.2) * 0.2, 0.42, 0.3 + (s - 0.2) * 0.4));
+    }
+    scene.add(lilies);
+  }
   const waterMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, opacity: 1,
                                                  depthWrite: false, map: rippleTexture() });
   scene.add(new THREE.Mesh(water, waterMat));
