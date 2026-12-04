@@ -177,3 +177,17 @@ svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-s
 .qneeds i.ok { color: var(--green); }
 .qneeds i.no { color: #ff9a8a; }
 .qreward { color: var(--gold); }
+.skills .skill { cursor: pointer; border-radius: 4px; }
+.skills .skill:hover, .skills .skill.open { background: var(--wood-light); }
+.skillcard { margin-top: 8px; padding: 7px 8px; background: var(--wood-light); border-radius: 6px; border-left: 4px solid var(--gold); color: var(--paper); }
+.skillcard b { display: flex; align-items: center; gap: 5px; font-weight: normal; color: var(--gold); font-size: 14px; }
+.skillcard b svg.icon { width: 20px; height: 20px; }
+.skillcard b .lv { margin-left: auto; color: var(--paper); font-size: 12px; }
+.skillnum { font-size: 20px; margin-top: 4px; }
+.xpbar.big { height: 9px; background: var(--edge); border-radius: 4px; overflow: hidden; margin: 5px 0 3px; }
+.xpbar.big div { height: 100%; background: var(--green); }
+.skillcard .note { margin-top: 5px; }
+.unlocks { margin-top: 7px; font-size: 12px; }
+.unlocks div { display: flex; gap: 6px; opacity: 0.55; padding: 1px 0; }
+.unlocks div.have { opacity: 1; }
+.unlocks i { font-style: normal; color: var(--gold); width: 18px; text-align: right; flex: none; }

@@ -5,7 +5,28 @@
  */
 import { TAB_ICONS, RUN_ICON } from './icons.js';
 import { Music } from './music.js';
-import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, SKILL_ICON, MAX_LEVEL, LOOKS, FISH, TREES, PLANTS, COOKING, KITCHEN, RECIPES, CABIN, FINDS, xpForLevel, levelForXp } from './data.js';
+
+/* What each skill opens up, and at which level: [level, what]. Worked out from the rule book in data.js. */
+const cooked = (id) => ITEMS[id].name;
+const UNLOCKS = {
+  Fishing: Object.entries(FISH).map(([id, f]) => [f.level, ITEMS[f.item].name.replace('Raw ', 'Catch ')]),
+  Woodcutting: TREES.filter(t => t.skill === 'Woodcutting').map(t => [t.level, 'Chop ' + t.name.toLowerCase() + 's']),
+  Foraging: TREES.filter(t => t.skill === 'Foraging').map(t => [t.level, ITEMS[t.item].name])
+    .concat(Object.values(PLANTS).map(p => [p.level, ITEMS[p.item].name])),
+  Cooking: Object.entries(COOKING).map(([id, c]) => [c[0], cooked(id)]).concat(KITCHEN.map(r => [r.level, r.name + ' (with Nana)'])),
+  Crafting: RECIPES.map(r => [r.level, r.name]),
+  Building: [[1, 'Mend sagging fences']].concat(CABIN.map(c => [c.level, 'Cabin: ' + c.name.toLowerCase()])),
+  Archaeology: FINDS.map(f => [f[1], 'Find ' + ITEMS[f[0]].name.toLowerCase() + 's']),
+  Firemaking: Object.values(ITEMS).filter(i => i.burn).map(i => [i.burn[0], 'Burn ' + i.name.toLowerCase() + 's']),
+  Mining: [[1, 'River stone'], [10, 'Iron ore']],
+};
+for (const k in UNLOCKS) UNLOCKS[k] = UNLOCKS[k].filter((u, i, a) => a.findIndex(v => v[1] === u[1]) === i).sort((a, b) => a[0] - b[0]);
+const SKILL_NOTE = {
+  Endurance: 'Running builds it. The higher it is, the longer you can run.', Hunting: 'Shooting game with the bow builds it. Your arrows hit harder and truer.',
+  Driving: 'Miles in the truck build it. You drive faster and the truck breaks down less.', Canoeing: 'Paddling builds it. You paddle faster.',
+  Attack: 'How often your blows land.', Strength: 'How hard your blows land.', Defence: 'How often you are missed.', Health: 'How much hurt you can take. It grows as you fight.',
+};
 
 // True north is about 5 degrees clockwise of straight up the map (the aerial
 // photo the map is drawn from is turned slightly).
@@ -218,16 +239,29 @@ export const UI = {
       let total = 0;
       const grid = el('div', 'skills');                       // two columns, so every skill fits without scrolling
       body.appendChild(grid);
+      const part = (name) => {                                // level, and how far through it
+        const xp = s.xp[name], lv = levelForXp(xp), lo = xpForLevel(lv), hi = xpForLevel(lv + 1), top = lv >= MAX_LEVEL;
+        return { xp, lv, top, got: xp - lo, of: hi - lo, pct: top ? 100 : 100 * (xp - lo) / (hi - lo) };
+      };
       for (const name of SKILLS) {
-        const xp = s.xp[name], lv = levelForXp(xp);
-        total += lv;
-        const lo = xpForLevel(lv), hi = xpForLevel(lv + 1);
-        const pct = lv >= MAX_LEVEL ? 100 : 100 * (xp - lo) / (hi - lo);
-        const row = el('div', 'skill', `<span>${SKILL_ICON[name]}</span><span>${name}</span><span class="lv">${lv}</span><div class="xpbar"><div style="width:${pct}%"></div></div>`);
-        row.title = lv >= MAX_LEVEL ? `${name}: ${xp} experience` : `${name}: ${xp} experience. ${hi - xp} more to level ${lv + 1}.`;
+        const p = part(name);
+        total += p.lv;
+        const row = el('div', 'skill' + (this.skillOpen === name ? ' open' : ''), `<span>${SKILL_ICON[name]}</span><span>${name}</span><span class="lv">${p.lv}</span><div class="xpbar"><div style="width:${p.pct}%"></div></div>`);
+        row.title = p.top ? `${name}: as high as it goes` : `${name}: ${p.got} / ${p.of} to level ${p.lv + 1}. Click for more.`;
+        row.onclick = () => { this.skillOpen = this.skillOpen === name ? null : name; this.render(); };
         grid.appendChild(row);
       }
       body.appendChild(el('div', 'small', `Total level ${total} · Combat level ${g.combatLevel()}`));
+      if (this.skillOpen) {                                   // the skill that was clicked, in full
+        const name = this.skillOpen, p = part(name), list = UNLOCKS[name];
+        let html = `<b>${SKILL_ICON[name]} ${name} <span class="lv">level ${p.lv}</span></b>`;
+        html += p.top ? '<div class="small">As high as it goes.</div>'
+          : `<div class="skillnum">${p.got} / ${p.of}</div><div class="small">experience towards level ${p.lv + 1} (${p.of - p.got} to go)</div>`;
+        html += `<div class="xpbar big"><div style="width:${p.pct}%"></div></div><div class="small">${p.xp} experience in all</div>`;
+        if (SKILL_NOTE[name]) html += `<div class="small note">${SKILL_NOTE[name]}</div>`;
+        if (list) html += '<div class="unlocks">' + list.map(([lv, what]) => `<div class="${lv <= p.lv ? 'have' : ''}"><i>${lv}</i>${what}</div>`).join('') + '</div>';
+        body.appendChild(el('div', 'skillcard', html));
+      } else body.appendChild(el('div', 'small', 'Click a skill to see how close you are to the next level.'));
     }
 
     if (this.tab === 'quests') {
