@@ -266,6 +266,7 @@ function stopTune(fade = 0.8) {
   g.gain.cancelScheduledValues(now); g.gain.setValueAtTime(g.gain.value, now); g.gain.linearRampToValueAtTime(0, now + fade);
   setTimeout(() => g.disconnect(), (fade + 2) * 1000);
   playing = null;
+  restUntil = Math.max(restUntil, now + fade + 0.35);      // let it die away completely before anything else starts
 }
 function startTune(id) {
   const c = compiled[id] || (compiled[id] = compile(TUNES[id]));
@@ -277,7 +278,7 @@ function pump() {
   if (!ctx || !on) return;
   const now = ctx.currentTime;
   if (!pinned && wanted !== scene && (scene === null || wanted === 'fight' || now - wantedSince > 2.5)) {         // moved somewhere new
-    scene = wanted; turn = 0; restUntil = 0; stopTune(scene === 'fight' ? 0.3 : 1.2);
+    scene = wanted; turn = 0; restUntil = 0; if (playing) stopTune(scene === 'fight' ? 0.25 : 0.7);
   }
   if (!playing) {
     if (now < restUntil) return;
@@ -336,7 +337,7 @@ export const Music = {
   pick(id) {
     pinned = id || null; scene = pinned ? scene : null; turn = 0; restUntil = 0;
     if (!on) this.toggle(); else this.wake();
-    if (ctx) stopTune(0.3);
+    if (ctx) stopTune(0.25);
   },
   get volume() { return vol; },
   set volume(v) {
