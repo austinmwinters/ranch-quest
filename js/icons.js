@@ -200,7 +200,7 @@ export const ICONS = {
   pine_log: log('#6a5440', '#f0d898'),
 
   raw_bluegill: fish({ body: '#5a84a0', belly: '#e8a03c', deep: 1.25, spot: '#1e2c44' }),
-  raw_perch: fish({ body: '#9aa04a', belly: '#f0e6a8', bars: '#4a5224' }),
+  raw_perch: fish({ body: '#6f8a3e', belly: '#e6d26a', deep: 1.1, spot: '#1e2c44' }),
   raw_bass: fish({ body: '#5e8a4e', belly: '#e8ecd8', stripe: '#2e4426' }),
   raw_catfish: fish({ body: '#6a7480', belly: '#d8dce0', deep: 0.9, whiskers: true }),
   raw_sunfish: fish({ body: '#3f8f9a', belly: '#f08a2c', deep: 1.3, spot: '#14181e' }),

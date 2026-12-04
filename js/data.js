@@ -77,7 +77,7 @@ export const ITEMS = {
   pine_log:     { name: 'Pine log', icon: '🪵', value: 20, burn: [10, 80, 150], examine: 'Sticky with sap. Burns hot.' },
 
   raw_bluegill: { name: 'Raw bluegill', icon: '🐠', value: 5, raw: 'bluegill', examine: 'A hand-sized bluegill.' },
-  raw_perch:    { name: 'Raw perch', icon: '🐟', value: 6, raw: 'perch', examine: 'A river perch.' },
+  raw_perch:    { name: 'Raw perch', icon: '🐟', value: 6, raw: 'perch', examine: 'What everybody round here calls a perch. A book would call it a green sunfish: olive, big-mouthed, with blue squiggles on its cheek.' },
   raw_bass:     { name: 'Raw bass', icon: '🐟', value: 16, raw: 'bass', examine: 'A fat largemouth bass.' },
   raw_catfish:  { name: 'Raw catfish', icon: '🐡', value: 30, raw: 'catfish', examine: 'A whiskered channel cat.' },
   raw_flathead: { name: 'Raw flathead', icon: '🐡', value: 80, raw: 'flathead', examine: 'A flathead catfish as long as your arm, out of the deep channel.' },
