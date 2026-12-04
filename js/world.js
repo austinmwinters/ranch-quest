@@ -72,7 +72,23 @@ function addTree(x, z, kind, height, trunk, shade) {
 
 /* ------------------------------------------------------- land lookups */
 
+/* Underground: while you are in a cave, the land inside that cave's square
+ * of floor is the cave floor, there is no water there, and the walking grid
+ * is the caves' own (everything shut except their floors). */
+let under = null, caveNav = null, outNav = null;
+export function caveGrid() {
+  if (!caveNav) caveNav = { blocked: new Uint8Array(nav.w * nav.h).fill(1), reach: new Uint8Array(nav.w * nav.h) };
+  return caveNav;
+}
+export function setUnderground(cave) {       // cave: { x0, z0, size, y }, or null to come back up
+  if (cave && !under) { outNav = { blocked: nav.blocked, reach: nav.reach }; nav.blocked = caveGrid().blocked; nav.reach = caveGrid().reach; }
+  if (!cave && under) { nav.blocked = outNav.blocked; nav.reach = outNav.reach; }
+  under = cave;
+}
+const inCave = (x, z) => under && x >= under.x0 - 4 && z >= under.z0 - 4 && x <= under.x0 + under.size + 4 && z <= under.z0 + under.size + 4;
+
 export function ground(x, z) {
+  if (inCave(x, z)) return under.y;
   const c = world.cell, fx = x / c, fz = z / c;
   const ix = Math.floor(fx), iz = Math.floor(fz), tx = fx - ix, tz = fz - iz;
   const h = (a, b) => world.height[clamp(b, 0, world.vh - 1) * world.vw + clamp(a, 0, world.vw - 1)] * 0.01;
@@ -81,6 +97,7 @@ export function ground(x, z) {
 }
 
 export function zoneAt(x, z) {
+  if (inCave(x, z)) return 0;
   const cx = clamp(Math.floor(x / world.cell), 0, world.gw - 1);
   const cz = clamp(Math.floor(z / world.cell), 0, world.gh - 1);
   return world.zone[cz * world.gw + cx];

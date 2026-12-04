@@ -10,24 +10,26 @@
  */
 import * as THREE from '../vendor/three.module.min.js';
 import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zoneAt, onDam, onBridge, findPath, clearView, nearestFree, groundColour, setAfloat, landFree, nearestLand, nearestWater,
-         tileFree, computeReach, blockTile, openTile, blockLine, rayGround, setTreeAlive, minimapImage } from './world.js';
+         tileFree, computeReach, blockTile, openTile, blockLine, rayGround, setTreeAlive, minimapImage, setUnderground } from './world.js';
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
+import { buildCave, makeCaveMouth, makeWayOut, makeQuartz, makeRoost, makeBats, CAVE_SIZE, CAVE_LAYER } from './caves.js';
 import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, KITCHEN, FINDS, CABIN, PLANTS, inSlough, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 import { Music } from './music.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
-const NORTH = 320;                     // metres of map north of the old top edge; positions below are measured from that old edge
-const START = { x: 566, z: 422 + NORTH };
-const MAP_VERSION = 3;                 // 2 = true-size map (1.52 m per aerial pixel), 3 = map extended 320 m north
+const NORTH = 1040, WEST = 400;        // metres of map north and west of the old top-left corner; positions below are measured from that old corner
+const START = { x: 566 + WEST, z: 422 + NORTH };
+const MAP_VERSION = 4;                 // 2 = true-size map (1.52 m per aerial pixel), 3 = map extended 320 m north, 4 = 720 m more north and 400 m west
 const PX = 1.52;                       // far-away spots below were read off the aerial photo, in pixels
 const DONE = 100;                      // quest stage meaning "finished"
 const WALK_SPEED = 4.6, RUN_SPEED = 8.2;  // metres per second
 const TRUCK_SPEED = 20;                  // about 45 miles an hour (a practised driver goes faster)
 const DAY_SECONDS = 15 * 60;             // one day on the ranch, sunrise to sunrise, at daytime speed
 const rand = Math.random;
+let cave = null;                         // the cave you are in, if you are underground
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -56,7 +58,9 @@ function loadState() {
       s.xp = Object.assign(freshState().xp, s.xp);                             // skills added since the save start at zero
       s.inv = s.inv.map(slot => (slot && ITEMS[slot.id] ? slot : null));     // forget items that no longer exist
       if (!s.mapv) { s.x *= PX; s.z *= PX; }                                 // saved before the map grew to true size
-      if (s.mapv !== MAP_VERSION) { s.z += NORTH; s.mapv = MAP_VERSION; }     // saved before the map grew north
+      if ((s.mapv || 0) < 3) s.z += 320;                                       // saved before the map grew north
+      if ((s.mapv || 0) < 4) for (const p of [s, s.truck, s.canoe]) if (p) { p.x += 400; p.z += 720; }   // ... and before it grew north and west again
+      s.mapv = MAP_VERSION;
       return s;
     }
   } catch (e) { /* no saved game, or storage is blocked: start fresh */ }
@@ -64,7 +68,7 @@ function loadState() {
 }
 
 function saveState() {
-  state.x = player.x; state.z = player.z;
+  state.x = cave ? cave.out.x : player.x; state.z = cave ? cave.out.z : player.z;       // (saved from inside a cave, you come back at its mouth)
   if (afloat && canoe) state.canoe = { x: canoe.x, z: canoe.z, turn: canoe.model.rotation.y };
   if (driving && truck) state.truck = { x: truck.x, z: truck.z, turn: truck.model.rotation.y };
   state.riding = afloat ? 'canoe' : driving ? 'truck' : '';        // so a reload puts you back in the seat
@@ -222,6 +226,13 @@ function findPainted() {
 }
 function updateLight(dt) {
   state.clock = (state.clock + dt / DAY_SECONDS * (daylight() < 0.5 ? 2.6 : 1)) % 1;
+  if (cave) {                                  // underground it is always the same: dark, with a little warm light round you
+    if (litAs === -2) return;
+    litAs = -2;
+    skyLight.intensity = 2.6; skyLight.color.setHex(0xffe6c4); sun.intensity = 0;
+    scene.background.setHex(0x040405); scene.fog.color.setHex(0x040405);
+    return;
+  }
   const k = daylight();
   if (Math.abs(k - litAs) < 0.004 && painted.length === paintedCount) return;
   litAs = k; paintedCount = painted.length;
@@ -254,9 +265,10 @@ function updateCamera() {
   const cp = Math.cos(cam.pitch), tx = player.x, ty = player.y + 1.4, tz = player.z;
   camera.position.set(tx + Math.sin(cam.yaw) * cp * cam.dist, ty + Math.sin(cam.pitch) * cam.dist,
                       tz + Math.cos(cam.yaw) * cp * cam.dist);
-  const floor = Math.max(ground(camera.position.x, camera.position.z), waterLevel(camera.position.x, camera.position.z)) + 1.5;
+  const floor = cave ? cave.y + 1.5 : Math.max(ground(camera.position.x, camera.position.z), waterLevel(camera.position.x, camera.position.z)) + 1.5;
   if (camera.position.y < floor) camera.position.y = floor;
   camera.lookAt(tx, ty, tz);
+  if (cave) return;
   // trees in the way step aside: a narrow gap outdoors, the whole yard when you are in a building
   const c = camera.position;
   if (indoors >= 0) clearView(c.x, c.y, c.z, tx, ty, tz, 5, 11);
@@ -291,6 +303,8 @@ let time = 0, waterMat = null, mapBase = null, creating = false;
 function addEnt(e) {
   e.y = e.fixY !== undefined ? e.fixY : e.onWater ? waterLevel(e.x, e.z) : standY(e.x, e.z);
   if (e.model) { e.model.position.set(e.x, e.y, e.z); scene.add(e.model); }
+  if (cave && !e.cave) e.cave = cave;                         // anything made while you are underground (a campfire, dropped loot) is in that cave
+  if (e.cave && e.model) e.model.traverse(o => o.layers.set(CAVE_LAYER));
   ents.push(e);
   return e;
 }
@@ -314,18 +328,18 @@ function dropLoot(id, n, x, z) {
 }
 
 /* --------------------------------------------------------- populate */
-const NANA = { x: 565.9, z: 429.8 + NORTH };     // in the kitchen
-const DELL = { x: 512, z: 404 + NORTH };
-const DIG = { x: 290, z: 256 + NORTH };       // the dig site. An invented spot for the game, not a place anything was really found.
+const NANA = { x: 565.9 + WEST, z: 429.8 + NORTH };     // in the kitchen
+const DELL = { x: 512 + WEST, z: 404 + NORTH };
+const DIG = { x: 290 + WEST, z: 256 + NORTH };       // the dig site. An invented spot for the game, not a place anything was really found.
 const NPCS = [
-  { id: 'granddad', name: 'Granddad', x: 569.5, z: 424.5 + NORTH, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
+  { id: 'granddad', name: 'Granddad', x: 569.5 + WEST, z: 424.5 + NORTH, look: { shirt: 0x6e8fb3, pants: 0x4a4a52, hat: 0xd8cfae, brim: true },
     chat: "Fine day. The fish are biting and the pecans are falling.", examine: 'He built most of this place himself.' },
-  { id: 'adam', name: 'Adam', x: 477, z: 417 + NORTH, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
+  { id: 'adam', name: 'Adam', x: 477 + WEST, z: 417 + NORTH, look: { shirt: 0xb5533c, pants: 0x3f5f92, hat: 0x6b4a2e, hatStyle: 'cap' },
     chat: "Need tools? I keep spares, and I'll buy fish, logs, hides, about anything.", examine: 'The ranch hand. He keeps the whole place running.' },
-  { id: 'mark', name: 'Mark', x: 614 * PX, z: 321 * PX + NORTH, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
+  { id: 'mark', name: 'Mark', x: 614 * PX + WEST, z: 321 * PX + NORTH, look: { shirt: 0x4f7a4a, pants: 0x8a7a5a, hat: 0x2f4f7a },
     chat: "Shh. You'll spook the bass.", examine: 'The pond is named after him.' },
-  { id: 'ranger', name: 'Ranger Hale', x: 432 * PX, z: 60 * PX + NORTH, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
-    chat: "National forest starts just past that ridge. Mind the bobcats.", examine: 'A forest ranger from the Ouachita.' },
+  { id: 'ranger', name: 'Ranger Hale', x: 432 * PX + WEST, z: 60 * PX + NORTH, look: { shirt: 0x7a8a5a, pants: 0x4f5a3a, hat: 0x5a4a32, brim: true },
+    chat: "National forest starts just past that ridge. Mind the bobcats. And watch where the bats come from at dusk: there are caves in these hills.", examine: 'A forest ranger from the Ouachita.' },
   { id: 'nana', name: 'Nana', x: NANA.x, z: NANA.z, look: { shirt: 0xc8708c, pants: 0x5a6a8a, hair: 0xe6e4de, hairStyle: 'short', hatStyle: 'none', glasses: true, height: 0.93 },
     chat: "Have you eaten? There's pie. Mind you wipe your feet before you come in.", examine: "Granddad's wife. Nothing happens on this ranch that she doesn't know about." },
   { id: 'dell', name: 'Dell', x: DELL.x, z: DELL.z, look: { shirt: 0x8a7a5a, pants: 0x3f4f6a, hat: 0xc8b88a, hatStyle: 'cowboy', hair: 0xa8a8a4, beard: true },
@@ -356,22 +370,27 @@ const SPAWNS = [ // kind, centre x, z, radius, how many
   ['copperhead', 700, 1200, 60, 2, 'metres'], ['cottonmouth', 1430, 1480, 30, 2, 'metres'], ['otter', 1440, 1520, 15, 2, 'metres'],
   ['coyote', 300, 1300, 120, 3, 'metres'], ['coyote', 1450, 250, 90, 2, 'metres'], ['bobcat', 250, 1500, 90, 2, 'metres'],
   ['eagle', 1300, 1000, 1, 1, 'metres'],
+  // the woods north and west, round the next bend of the river
+  ['deer', 150, -480, 110, 4, 'metres'], ['turkey', 330, -330, 80, 3, 'metres'], ['deer', -220, 250, 100, 3, 'metres'],
+  ['coyote', 620, -560, 110, 3, 'metres'], ['bobcat', -150, -550, 90, 2, 'metres'], ['raccoon', 60, -250, 70, 3, 'metres'],
+  ['copperhead', 250, -520, 50, 2, 'metres'], ['otter', 190, -560, 15, 2, 'metres'], ['armadillo', -60, 420, 80, 3, 'metres'],
   ['goat', 538.7, 362.5, 4, 3, 'metres'], ['kid', 537.5, 362, 3.5, 2, 'metres'],     // the goat pen by the old barn
   ['eagle', 470, 40, 1, 1], ['eagle', 250, 330, 1, 1], ['eagle', 625, 330, 1, 1],
 ];
 // turn the pixel positions above into metres (entries marked 'metres' already are)
-for (const d of DOGS) { d[2] *= PX; d[3] = d[3] * PX + NORTH; }
-for (const r of ROCKS) { if (r[3] !== 'metres') { r[0] *= PX; r[1] *= PX; } r[1] += NORTH; }
-for (const s of SPAWNS) { if (s[5] !== 'metres') { s[1] *= PX; s[2] *= PX; s[3] *= PX; } s[2] += NORTH; }
+for (const d of DOGS) { d[2] = d[2] * PX + WEST; d[3] = d[3] * PX + NORTH; }
+for (const r of ROCKS) { if (r[3] !== 'metres') { r[0] *= PX; r[1] *= PX; } r[0] += WEST; r[1] += NORTH; }
+for (const s of SPAWNS) { if (s[5] !== 'metres') { s[1] *= PX; s[2] *= PX; s[3] *= PX; } s[1] += WEST; s[2] += NORTH; }
 const MOB_SIZE = { cottontail: [0.5, 0.5], armadillo: [0.6, 0.6], turkey: [0.6, 1.2], copperhead: [0.7, 0.4], cottonmouth: [0.7, 0.4],
                    rattlesnake: [0.7, 0.4], deer: [0.9, 1.7], raccoon: [0.6, 0.6], coyote: [0.8, 1.1], bobcat: [0.8, 1.0],
                    bear: [1.4, 1.8], otter: [0.7, 0.5], eagle: [2.2, 1.0], goat: [0.7, 1.0], kid: [0.5, 0.7] };
 
+const ORES = { stone: [1, 18], iron_ore: [10, 45], quartz: [20, 95] };      // Mining level needed, experience each
 let indoors = -1;                          // which building the player is inside (-1 = outdoors)
 
 function populate() {
   setupInteriors(scene, { addEnt, rest, tackle: tackleBox });  // rooms, doors and furniture (changes where you can walk)
-  blockTile(589, 424 + NORTH);             // the smoker is solid
+  blockTile(589 + WEST, 424 + NORTH);             // the smoker is solid
   computeReach(START.x, START.z);          // work out where it is possible to walk
 
   // people
@@ -381,12 +400,12 @@ function populate() {
   }
   // dogs: lost ones wait where they are, found ones are back in the yard
   DOGS.forEach(([name, coat, x, z], i) => {
-    const home = spot(556 + i * 2.2, 414 + NORTH);
+    const home = spot(556 + WEST + i * 2.2, 414 + NORTH);
     const p = state.dogs[i] ? home : spot(x, z);
     addEnt({ type: 'dog', idx: i, name, x: p.x, z: p.z, home, r: 0.6, h: 0.9, reach: 2.6, model: M.makeDog(coat), examine: 'A good dog.' });
   });
   // the smoker by the house and the fire ring in the orchard, for cooking
-  addEnt({ type: 'cook', name: 'Smoker', x: 589, z: 424 + NORTH, r: 1.0, h: 1.6, reach: 3.2, model: M.makeSmoker(), examine: "Granddad's barrel smoker. Always warm." });
+  addEnt({ type: 'cook', name: 'Smoker', x: 589 + WEST, z: 424 + NORTH, r: 1.0, h: 1.6, reach: 3.2, model: M.makeSmoker(), examine: "Granddad's barrel smoker. Always warm." });
   for (const p of world.props) {
     if (p.type === 'firering') {
       addEnt({ type: 'cook', name: 'Fire ring', x: p.x, z: p.z, r: 1.3, h: 1.0, reach: 3.4, model: M.makeFire(), examine: 'A campfire in a ring of river stones.' });
@@ -611,6 +630,138 @@ function populate() {
                goal: null, dead: false, respawnT: 0, moving: false, examine: def.examine });
     }
   }
+  makeCaves();
+}
+
+/* ---------------------------------------------------------------- caves and bats
+ * There are caves in these hills (the bats that come out at night have to live
+ * somewhere), but nobody has mapped them, so both where the mouths are and what
+ * is inside are made up. The game looks for a steep face with level footing
+ * below it: two you can walk to, and one round the far bend of the river that
+ * you need the canoe for. Inside is a separate little world: see caves.js. */
+const CAVES = [
+  { name: 'Bat Cave', kind: 'bats', seed: 11, roost: 110, iron: 3, quartz: 1, tale: 'The air is full of small rustlings.' },
+  { name: 'Crystal Cave', kind: 'crystal', seed: 23, roost: 30, iron: 2, quartz: 5, tale: 'Something back in the dark glitters.' },
+  { name: 'The River Cave', kind: 'river', seed: 37, roost: 45, iron: 2, quartz: 3, digs: 2, tale: 'Water is dripping, a long way in.' },
+];
+let bats = null, batsNoted = false;
+
+function findCaveMouths() {
+  const isRiver = (x, z) => { const zn = zoneAt(x, z); return zn >= 10 && zn < 10 + world.firstPond; };
+  const onFoot = (x, z) => nav.reach[Math.floor(z / TILE) * nav.w + Math.floor(x / TILE)] === 1;
+  const found = [];
+  for (let z = 60; z < world.sizeZ - 60; z += 6) {
+    for (let x = 60; x < world.sizeX - 60; x += 6) {
+      if (!tileFree(x, z) || zoneAt(x, z) >= 10) continue;
+      const h = ground(x, z), gx = ground(x + 4, z) - ground(x - 4, z), gz = ground(x, z + 4) - ground(x, z - 4), g = Math.hypot(gx, gz);
+      if (g < 2) continue;
+      const ux = gx / g, uz = gz / g;                                      // the way uphill
+      const rise = ground(x + ux * 12, z + uz * 12) - h, drop = h - ground(x - ux * 6, z - uz * 6);
+      if (rise < 6 || drop > 2.6 || !tileFree(x - ux * 4, z - uz * 4)) continue;      // a steep face above, somewhere to stand below
+      found.push({ x, z, ux, uz, h, score: rise - drop + Math.min(h, 40) * 0.12, foot: onFoot(x, z), fromHome: Math.hypot(x - START.x, z - START.z) });
+    }
+  }
+  found.sort((a, b) => b.score - a.score);
+  // can you get to it from the river bank? (for the one you reach by canoe)
+  const fromRiver = (c) => {
+    const w = nav.w, seen = new Set([Math.floor(c.z) * w + Math.floor(c.x)]), stack = [...seen];
+    while (stack.length && seen.size < 40000) {
+      const i = stack.pop(), tx = i % w, tz = (i - tx) / w;
+      if (isRiver(tx + 3.5, tz + 0.5) || isRiver(tx - 2.5, tz + 0.5) || isRiver(tx + 0.5, tz + 3.5) || isRiver(tx + 0.5, tz - 2.5)) return true;
+      for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const n = (tz + b) * w + tx + a;
+        if (!nav.blocked[n] && !seen.has(n)) { seen.add(n); stack.push(n); }
+      }
+    }
+    return false;
+  };
+  const apart = (c, list, d) => list.every(o => Math.hypot(o.x - c.x, o.z - c.z) > d);
+  const hills = found.filter(c => c.h > 12);                               // up on a hill, not a cut bank of the river
+  const a = hills.find(c => c.foot && c.fromHome > 260 && c.fromHome < 800);
+  const b = a && hills.find(c => c.foot && c.fromHome > 350 && apart(c, [a], 600));
+  const beyond = found.filter(c => c.h > 5 && c.x < 950 && c.z < NORTH - 350 && apart(c, [a, b].filter(Boolean), 400));   // out round the far bend, past the old edge of the map
+  const c = beyond.slice(0, 80).find(q => q.foot || fromRiver(q));
+  return [a, b, c];
+}
+
+function makeCaves() {
+  const mouths = findCaveMouths();
+  CAVES.forEach((C, i) => {
+    const m = mouths[i];
+    if (!m) return;
+    const x0 = clamp(Math.round(m.x + m.ux * 34 - CAVE_SIZE / 2), 10, world.sizeX - CAVE_SIZE - 10), z0 = clamp(Math.round(m.z + m.uz * 34 - CAVE_SIZE / 2), 10, world.sizeZ - CAVE_SIZE - 10);
+    Object.assign(C, buildCave(C.seed, x0, z0, -40, C.kind), { mouth: { x: m.x, z: m.z }, out: nearestFree(m.x - m.ux * 3.5, m.z - m.uz * 3.5) || { x: m.x, z: m.z } });
+    scene.add(C.group);
+    PLACES.push([C.name, m.x, m.z, 16]);
+    for (const t of world.treeList) if (Math.hypot(t.x - m.x, t.z - m.z) < 6) { t.cleared = true; t.respawn = Infinity; t.alive = false; }   // nothing grows in the mouth itself
+    // the way in, on the hillside, set a little into the slope and facing downhill
+    const mouth = makeCaveMouth();
+    mouth.rotation.y = Math.atan2(-m.ux, -m.uz);
+    addEnt({ type: 'thing', name: C.name, x: m.x + m.ux * 1.2, z: m.z + m.uz * 1.2, fixY: ground(m.x, m.z) - 0.2, r: 2.6, h: 3.2, reach: 4.2, model: mouth,
+             use: { label: 'Go into', fn: () => enterCave(C) }, examine: 'A hole in the hillside, breathing cool air. It goes back a long way.' });
+    // and what is inside
+    const inside = (e) => addEnt({ ...e, cave: C, fixY: C.y });
+    inside({ type: 'thing', name: 'the daylight', x: C.entry.x, z: C.entry.z, r: 1.6, h: 2.4, reach: 2.6, model: makeWayOut(),
+             use: { label: 'Climb out to', fn: () => leaveCave() }, examine: 'Daylight, coming down a slope of fallen rock. The way out.' });
+    const places = C.spots.flat().sort((p, q) => q.far - p.far);                  // the best things are furthest in
+    const take = () => places.shift();
+    const roostAt = places.find(p => p.room === (C.rooms.length > 2 ? C.spots.find(r => r.length)[0].room : p.room)) || places[0];
+    if (roostAt) {
+      places.splice(places.indexOf(roostAt), 1);
+      const model = makeRoost(C.roost);
+      model.rotation.y = roostAt.wall + Math.PI;
+      C.roostEnt = inside({ type: 'thing', name: 'bats', x: roostAt.x, z: roostAt.z, r: 1.4, h: 3.8, reach: 3.0, model, examine: '' });
+    }
+    for (let k = 0; k < C.quartz; k++) { const p = take(); if (p) inside({ type: 'rock', ore: 'quartz', name: 'Quartz seam', x: p.x, z: p.z, r: 1.0, h: 1.2, reach: 2.8, model: makeQuartz(), emptyUntil: 0, examine: 'Clear crystals growing out of the rock, each one six-sided and sharp.' }); }
+    for (let k = 0; k < C.iron; k++) { const p = places.pop(); if (p) inside({ type: 'rock', ore: 'iron_ore', name: 'Iron rock', x: p.x, z: p.z, r: 1.0, h: 1.0, reach: 2.8, model: M.makeRock(0x8a5a44), emptyUntil: 0, examine: 'Reddish rock, heavy with iron.' }); }
+    for (let k = 0; k < (C.digs || 0); k++) { const p = take(); if (p) inside({ type: 'dig', name: 'Dry cave floor', x: p.x, z: p.z, r: 1.3, h: 0.6, reach: 2.4, rich: 1, emptyUntil: 0, model: M.makeDigSquare(), examine: 'Dust as fine as flour, with a dark band of very old ash showing in it. People sheltered here once.' }); }
+  });
+  bats = makeBats(scene);
+  for (const o of [skyLight, sun, marker]) o.traverse(q => q.layers.enable(CAVE_LAYER));        // these show above ground and below
+}
+
+function enterCave(C) {
+  if (driving || afloat || cave) return;
+  stopAll();
+  cave = C; setUnderground(C);
+  const p = nearestFree(C.entry.x, C.entry.z - 2.5) || C.entry;
+  player.x = p.x; player.z = p.z; player.y = C.y; player.model.rotation.y = Math.PI;
+  camera.layers.set(CAVE_LAYER);
+  scene.fog.near = 12; scene.fog.far = 58; litAs = -1; marker.visible = false;
+  const first = !count('cave:' + C.name);
+  state.counts['cave:' + C.name] = 1;
+  UI.banner(C.name, first ? C.tale : 'Cool, dark and quiet.');
+  UI.log(`You duck into ${C.name === 'The River Cave' ? 'the River Cave' : C.name}. ${first ? 'Click the daylight behind you when you want to come out.' : ''}`);
+}
+
+function leaveCave() {
+  if (!cave) return;
+  const C = cave;
+  stopAll();
+  cave = null; setUnderground(null);
+  player.x = C.out.x; player.z = C.out.z; player.y = standY(player.x, player.z);
+  camera.layers.set(0);
+  scene.fog.near = 150; scene.fog.far = 620; litAs = -1; marker.visible = false;
+  for (const e of ents) if ((e.type === 'mob' || e.type === 'dog') && !e.cave) { e.y = standY(e.x, e.z); if (e.model) e.model.position.y = e.y; }   // anything that moved overhead meanwhile
+  UI.log(isNight() ? 'You climb out into the night.' : 'You climb out, blinking, into the daylight.');
+}
+
+function updateCaves(night) {
+  if (!bats) return;
+  if (cave && !player.model.userData.caveLayer) { player.model.traverse(o => o.layers.enable(CAVE_LAYER)); player.model.userData.caveLayer = true; }
+  for (const C of CAVES) if (C.roostEnt) {                              // by day the bats are asleep in the cave; at night they are out
+    C.roostEnt.model.userData.bats.visible = !night;
+    C.roostEnt.name = night ? 'empty roost' : 'bats';
+    C.roostEnt.examine = night ? 'The ledge is bare and the floor under it is not. They are all out hunting.'
+      : C.kind === 'bats' ? 'Hundreds of them, hanging packed together, fast asleep. One opens an eye at you and shuts it again.' : 'A cluster of bats asleep under a ledge, wrapped in their wings.';
+  }
+  if (cave) { scene.fog.near = cam.dist + 6; scene.fog.far = cam.dist + 52; return; }      // you can see about as far as a lantern throws
+  const dark = clamp((0.55 - daylight()) / 0.4, 0, 1);
+  let near = null;
+  for (const C of CAVES) if (C.mouth && Math.hypot(C.mouth.x - player.x, C.mouth.z - player.z) < 260 && (!near || dist(C.mouth, player) < dist(near, player))) near = C.mouth;
+  bats.update(time, creating ? 0 : dark, player.x, player.z, near, ground);
+  if (dark > 0.6 && !batsNoted && indoors < 0) { batsNoted = true; UI.log('Bats are out, flickering over the treetops after the evening bugs.'); }
+  if (dark === 0) batsNoted = false;
 }
 
 /* ---------------------------------------------------------------- the truck
@@ -855,14 +1006,18 @@ function pick(clientX, clientY) {
   ndc.set(clientX / innerWidth * 2 - 1, -(clientY / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
   const o = ray.ray.origin, d = ray.ray.direction;
-  const g = rayGround(o, d);
+  let g = rayGround(o, d);
+  if (cave) {                                                 // underground: where the ray meets the cave floor
+    const t = d.y < -0.01 ? (cave.y - o.y) / d.y : -1;
+    g = t > 0 ? { t, x: o.x + d.x * t, z: o.z + d.z * t } : null;
+  }
   let best = null, bestT = g ? g.t + 0.5 : 1e9;
   for (const e of ents) {
-    if (e.dead || (e.indoor !== undefined && e.indoor !== indoors)) continue;      // can't click furniture through a roof
+    if (e.dead || (e.indoor !== undefined && e.indoor !== indoors) || (e.cave || null) !== cave) continue;      // can't click furniture through a roof, or the ranch from underground
     const t = rayHit(o, d, e.x, e.y, e.z, e.h, e.r);
     if (t >= 0 && t < bestT) { bestT = t; best = e; }
   }
-  for (const tr of world.treeList) {
+  for (const tr of cave ? [] : world.treeList) {
     if (tr.cleared) continue;
     // quick reject: is the tree anywhere near the ray's path over the ground?
     const t = tr.alive && !tr.hidden ? rayHit(o, d, tr.x, tr.y, tr.z, tr.h, tr.r) : tr.alive ? rayHit(o, d, tr.x, tr.y, tr.z, 3, 0.5) : rayHit(o, d, tr.x, tr.y, tr.z, 0.7, 0.6);
@@ -1202,7 +1357,7 @@ function startActivity(type, target) {
     UI.log(state.tackle === 'worms' ? 'You thread on a worm and swing it out.' : 'You flick the spinner out and work it back.');
   } else if (type === 'mine') {
     if (toolBonus('pick') < 0) return UI.log('You need a pickaxe. Adam sells them, over at his house.', 'bad');
-    if (target.ore === 'iron_ore' && level('Mining') < 10) return UI.log('You need Mining level 10 for iron.', 'bad');
+    if (level('Mining') < ORES[target.ore][0]) return UI.log(`You need Mining level ${ORES[target.ore][0]} for ${target.ore === 'quartz' ? 'quartz' : 'iron'}.`, 'bad');
     if (target.emptyUntil > time) return UI.log('There is nothing left to break off just now.');
     UI.log('You swing your pickaxe at the rock.');
   } else if (type === 'light') {
@@ -1338,8 +1493,8 @@ function updateActivity(dt) {
     return stop();                                           // every cast is its own click
   } else if (a.type === 'mine') {
     if (full(t.ore)) return stop('Your backpack is full.', 'bad');
-    if (!roll('Mining', t.ore === 'stone' ? 1 : 10, toolBonus('pick'))) return;
-    addItem(t.ore); addXp('Mining', t.ore === 'stone' ? 18 : 45);
+    if (!roll('Mining', ORES[t.ore][0], toolBonus('pick'))) return;
+    addItem(t.ore); addXp('Mining', ORES[t.ore][1]);
     t.emptyUntil = time + 20; t.model.scale.setScalar(0.55);
     stop(`You break off some ${ITEMS[t.ore].name.toLowerCase()}.`);
     if (t.ore === 'stone' && rand() < 0.05) { give('flake'); addXp('Archaeology', 15); UI.log('Among the broken stone is a flake somebody struck off long ago.', 'good'); refresh(); }
@@ -1525,6 +1680,7 @@ function hurtPlayer(dmg, by) {
     if (driving) getOut();
     for (const e of ents) if (e.type === 'mob') { e.target = null; if (e.def.hp) e.hp = e.def.hp; if (e.bar) e.bar.style.display = 'none'; }
     state.hp = maxHp();
+    if (cave) leaveCave();
     player.x = START.x; player.z = START.z; player.y = standY(player.x, player.z);
     UI.log(`The ${by.name.toLowerCase()} got the better of you. You wake up back at the house, sore but in one piece.`, 'bad');
     UI.banner('Ouch', 'You wake up back at the house.');
@@ -2139,7 +2295,7 @@ function slowUpdate() {
   }
   // arriving somewhere new
   PLACES.forEach(([name, x, z, r], i) => {
-    if (!state.places.includes(i) && Math.hypot(player.x - x, player.z - z) < r) {
+    if (!cave && !state.places.includes(i) && Math.hypot(player.x - x, player.z - z) < r) {
       state.places.push(i);
       UI.banner(name, `Places found: ${state.places.length} of ${PLACES.length}`);
     }
@@ -2179,7 +2335,7 @@ function updateMusic(dt) {
   if ((musicT -= dt) > 0) return;
   musicT = 0.5;
   const near = (i) => Math.hypot(player.x - PLACES[i][1], player.z - PLACES[i][2]) < PLACES[i][3];
-  Music.setScene(player.fighting ? 'fight' : driving ? 'drive' : afloat ? 'river' : indoors >= 0 ? 'indoors'
+  Music.setScene(player.fighting ? 'fight' : cave ? 'quiet' : driving ? 'drive' : afloat ? 'river' : indoors >= 0 ? 'indoors'
     : near(6) ? 'prettiest' : isNight() ? 'night' : near(0) ? 'compound' : near(2) || near(3) || near(4) || near(5) || near(8) ? 'quiet' : 'roam');
 }
 
@@ -2220,7 +2376,7 @@ function frame(now) {
     else if (e.flame) e.flame.scale.y = 1 + Math.sin(time * 9 + e.x) * 0.2;
     else if (e.type === 'npc') {
       if (dist(e, player) < 9) face(e, player.x, player.z);
-      placeLabel(e.mark, e.x, e.y + 2.9, e.z);
+      if (cave || dist(e, player) > 220) e.mark.style.display = 'none'; else placeLabel(e.mark, e.x, e.y + 2.9, e.z);
     }
   }
 
@@ -2229,6 +2385,7 @@ function frame(now) {
   if ((slowTick += dt) > 0.5) { slowTick = 0; slowUpdate(); }
   if (++hoverTick % 4 === 0 && !creating) updateHover();
 
+  updateCaves(night);
   marker.scale.setScalar(1 + Math.sin(time * 6) * 0.12);
   if (waterMat) { waterMat.opacity = 0.96 + Math.sin(time * 1.3) * 0.04; waterMat.map.offset.set(time * 0.035 + Math.sin(time * 0.4) * 0.02, time * 0.05); }   // the current
   updateCamera();

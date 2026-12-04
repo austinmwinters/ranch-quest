@@ -76,6 +76,7 @@ function buildFences(scene, lit) {
 export function buildScenery(scene) {
   const lit = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
   const W = world.sizeX, H = world.sizeZ, c = new THREE.Color();
+  const AREA = W * H / (1640 * 1940);          // the counts below were tuned on the first map; scale them as it grows
   buildFences(scene, lit);
 
   // --- grass tufts on open ground, tinted to match the land under them
@@ -97,7 +98,7 @@ export function buildScenery(scene) {
                        tint(new THREE.OctahedronGeometry(0.1).translate(0, 0.34, 0), 0xffffff)]);
   const petals = [0xf2d23c, 0xf4f0e6, 0xe2572c, 0x8a6ac8, 0xf2d23c];
   const flowers = [];
-  for (let patch = 0; patch < 2200; patch++) {
+  for (let patch = 0; patch < 2200 * AREA; patch++) {
     const px = between(10, W - 10), pz = between(10, H - 10);
     if (zoneAt(px, pz) !== 0) continue;
     const colour = new THREE.Color(petals[Math.floor(rnd() * petals.length)]);
@@ -152,7 +153,7 @@ export function buildScenery(scene) {
   // boulders and slabs wherever the ground is steep: the ledges and bluffs
   const steepness = (x, z) => Math.hypot(ground(x + 2, z) - ground(x - 2, z), ground(x, z + 2) - ground(x, z - 2)) / 4;
   let ledge = 0;
-  for (let i = 0; i < 600000 && ledge < 9000; i++) {
+  for (let i = 0; i < 600000 * AREA && ledge < 9000 * AREA; i++) {
     if (rnd() > 0.35) { rnd(); rnd(); continue; }
     const x = between(8, W - 8), z = between(8, H - 8);
     const s = steepness(x, z);
@@ -181,11 +182,11 @@ export function buildScenery(scene) {
                         tint(new THREE.CylinderGeometry(0.07, 0.09, 0.9, 5).rotateX(0.9).translate(0.6, 0.5, 0.2), 0x5a4430)]);
   const fernGeo = merge([0, 1, 2, 3, 4].map(k => tint(new THREE.ConeGeometry(0.12, 0.7, 3).translate(0, 0.35, 0).rotateZ(0.9).rotateY(k * 1.256), 0x3f7a3a)));
   const logs = [], ferns = [];
-  for (let i = 0; i < 200000 && (logs.length < 1400 || ferns.length < 13000); i++) {
+  for (let i = 0; i < 200000 * AREA && (logs.length < 1400 * AREA || ferns.length < 13000 * AREA); i++) {
     const x = between(8, W - 8), z = between(8, H - 8), zone = zoneAt(x, z);
     if ((zone !== 1 && zone !== 2) || !tileFree(x, z)) continue;
-    if (logs.length < 1400 && rnd() < 0.12) logs.push({ x, y: ground(x, z), z, scale: between(0.7, 1.3), turn: rnd() * 6.28 });
-    else if (ferns.length < 13000) { const k = between(0.8, 1.15); ferns.push({ x, y: ground(x, z), z, scale: between(0.7, 1.4), turn: rnd() * 6.28, colour: new THREE.Color(k, k, k) }); }
+    if (logs.length < 1400 * AREA && rnd() < 0.12) logs.push({ x, y: ground(x, z), z, scale: between(0.7, 1.3), turn: rnd() * 6.28 });
+    else if (ferns.length < 13000 * AREA) { const k = between(0.8, 1.15); ferns.push({ x, y: ground(x, z), z, scale: between(0.7, 1.4), turn: rnd() * 6.28, colour: new THREE.Color(k, k, k) }); }
   }
   scatter(scene, logGeo, lit, logs);
   scatter(scene, fernGeo, lit, ferns);

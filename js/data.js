@@ -116,6 +116,7 @@ export const ITEMS = {
   morel:        { name: 'Morels', icon: '🍄', stack: true, value: 60, heal: 7, examine: 'Honeycombed and hollow. People keep their morel spots secret their whole lives.' },
   stone:        { name: 'River stone', icon: '🪨', value: 4, examine: 'A smooth grey stone.' },
   iron_ore:     { name: 'Iron ore', icon: '🟤', value: 22, examine: 'Heavy, rusty-looking rock.' },
+  quartz:       { name: 'Quartz crystal', icon: '💎', value: 70, examine: 'A clear six-sided crystal, the kind these hills are known for.' },
 
   raw_rabbit:   { name: 'Raw rabbit', icon: '🥩', value: 6, raw: 'rabbit', examine: 'A dressed cottontail.' },
   raw_turkey:   { name: 'Raw turkey', icon: '🍗', value: 14, raw: 'turkey', examine: 'A wild turkey, plucked.' },
@@ -274,16 +275,16 @@ export const SHOP = [
 
 /* Named places; walking into one for the first time announces it. */
 export const PLACES = [
-  // x, z in metres, then radius (z is 320 more than it was: the map now reaches further north)
-  ['The Compound', 525, 720, 75], ['The Dam', 564, 800, 22], ['The Pecan Orchard', 258, 495, 84],
-  ["Mark's Pond", 950, 822, 49], ['The 5-Acre Pond', 714, 381, 61], ['The Pond With No Name', 540, 393, 40],
-  ['The Prettiest Place in Oklahoma', 956, 202, 85], ['The River Bend', 1430, 1845, 70],
-  ['The Slough', 362, 190, 70],
+  // x, z in metres, then radius (measured from the map's north-west corner, which has moved out twice as the map grew)
+  ['The Compound', 925, 1440, 75], ['The Dam', 964, 1520, 22], ['The Pecan Orchard', 658, 1215, 84],
+  ["Mark's Pond", 1350, 1542, 49], ['The 5-Acre Pond', 1114, 1101, 61], ['The Pond With No Name', 940, 1113, 40],
+  ['The Prettiest Place in Oklahoma', 1356, 922, 85], ['The River Bend', 1830, 2565, 70],
+  ['The Slough', 762, 910, 70],
 ];
 
 /* The slough: a dead-end backwater beside the river in the north-west, behind a long thin island.
  * This line runs down its middle (x, z in metres). The water there is still, and holds its own fish. */
-export const SLOUGH = [[304, 300], [316, 280], [326, 260], [340, 240], [350, 220], [358, 200], [368, 180], [374, 160], [380, 140], [384, 120], [388, 100], [385, 82]];
+export const SLOUGH = [[704, 1020], [716, 1000], [726, 980], [740, 960], [750, 940], [758, 920], [768, 900], [774, 880], [780, 860], [784, 840], [788, 820], [785, 802]];
 export function inSlough(x, z, half = 16) {
   for (let i = 0; i + 1 < SLOUGH.length; i++) {
     const [ax, az] = SLOUGH[i], [bx, bz] = SLOUGH[i + 1], dx = bx - ax, dz = bz - az;

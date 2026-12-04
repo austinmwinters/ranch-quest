@@ -19,7 +19,7 @@ const UNLOCKS = {
   Building: [[1, 'Mend sagging fences']].concat(CABIN.map(c => [c.level, 'Cabin: ' + c.name.toLowerCase()])),
   Archaeology: FINDS.map(f => [f[1], 'Find ' + ITEMS[f[0]].name.toLowerCase() + 's']),
   Firemaking: Object.values(ITEMS).filter(i => i.burn).map(i => [i.burn[0], 'Burn ' + i.name.toLowerCase() + 's']),
-  Mining: [[1, 'River stone'], [10, 'Iron ore']],
+  Mining: [[1, 'River stone'], [10, 'Iron ore'], [20, 'Quartz crystals, in the caves']],
 };
 for (const k in UNLOCKS) UNLOCKS[k] = UNLOCKS[k].filter((u, i, a) => a.findIndex(v => v[1] === u[1]) === i).sort((a, b) => a[0] - b[0]);
 const SKILL_NOTE = {
@@ -348,6 +348,7 @@ export const UI = {
         '<b>Hunting:</b> Dell gives you a bow. Wear it, keep arrows in your pack, and click game to shoot from a distance.',
         '<b>Building:</b> mend sagging fences (click one with a log and an axe in your pack) to learn, then carry stone and logs up to the cabin site and click it.',
         '<b>Making things:</b> click a feather, arrow shaft or stone flake in your backpack, or right-click a log.',
+        '<b>Caves and bats:</b> bats come out at dusk. Where they are thickest there is a cave mouth in the hillside: click it to go in, and click the daylight to climb back out. Inside are iron, quartz crystals (Mining 20) and the bats themselves, asleep by day. There are three, all up in the hills; one is out by the far bend of the river in the north-west.',
         '<b>Foraging:</b> besides pecans and blackberries there are wild onions, hickory nuts, plums, persimmons, huckleberries, walnuts, muscadines, pawpaws and mushrooms, each growing where it really would. Click one to pick it. The better ones need a higher Foraging level.',
         '<b>Nana\'s kitchen:</b> talk to Nana and choose to cook with her. She turns what you bring in into stew, jelly, pudding and pie, which heal far more than the raw stuff.',
         '<b>Night</b> falls every so often. Sleep in a bed to skip to morning.',
