@@ -402,3 +402,42 @@ export function makeSaggingPost() {
   const w2 = box(1.8, 0.03, 0.03, 0x8a867e, 0, 0.25, 0.05); w2.rotation.z = -0.1; g.add(w2);
   return g;
 }
+
+/* Wild plants to forage. Whatever can be picked is kept in its own group
+ * (model.userData.fruit) so it can vanish when picked and come back later. */
+export function makePlant(kind) {
+  const g = new THREE.Group(), fruit = new THREE.Group();
+  const r = (n) => { const v = Math.sin(n * 91.7 + kind.length * 13.3) * 43758.5453; return v - Math.floor(v); };
+  const dots = (n, hex, size, spread, y0, y1) => { for (let i = 0; i < n; i++) fruit.add(box(size, size, size, hex, (r(i) - 0.5) * spread, y0 + r(i + 40) * (y1 - y0), (r(i + 80) - 0.5) * spread)); };
+  if (kind === 'onion') {
+    for (let i = 0; i < 9; i++) { const b = box(0.04, 0.34 + r(i) * 0.14, 0.04, 0x6aa84a, (r(i + 9) - 0.5) * 0.5, 0.2, (r(i + 19) - 0.5) * 0.5); b.rotation.z = (r(i + 29) - 0.5) * 0.5; fruit.add(b); }
+    dots(4, 0xf4f0f4, 0.07, 0.45, 0.42, 0.5);
+  } else if (kind === 'hickory') {
+    dots(7, 0xb8a06a, 0.13, 1.1, 0.06, 0.07); dots(3, 0x6a5232, 0.11, 1.0, 0.05, 0.06);
+  } else if (kind === 'walnut') {
+    dots(6, 0x7c9a3c, 0.2, 1.3, 0.1, 0.11);
+  } else if (kind === 'plum') {
+    g.add(box(1.5, 1.1, 1.2, 0x4f7a38, 0, 0.6, 0), box(1.0, 0.9, 1.1, 0x5a8440, 0.8, 0.5, 0.3), box(0.9, 1.3, 0.9, 0x466e32, -0.6, 0.7, -0.3));
+    dots(16, 0xc8363a, 0.2, 2.6, 0.5, 1.4);
+  } else if (kind === 'persimmon') {
+    g.add(box(0.2, 2.6, 0.2, 0x3a3028, 0, 1.3, 0), box(1.7, 1.0, 1.5, 0x5c8a3c, 0, 3.0, 0), box(1.2, 0.8, 1.3, 0x6a9a46, 0.3, 3.8, -0.1), box(1.1, 0.7, 1.0, 0x507c34, -0.5, 2.4, 0.3));
+    dots(16, 0xee8a2a, 0.28, 2.2, 2.1, 4.0);
+  } else if (kind === 'huckleberry') {
+    g.add(box(0.9, 0.6, 0.8, 0x4a6a3a, 0, 0.35, 0), box(0.6, 0.5, 0.6, 0x567844, 0.4, 0.3, 0.3));
+    dots(14, 0x34408a, 0.13, 1.2, 0.3, 0.75);
+  } else if (kind === 'muscadine') {
+    const vine = box(0.1, 2.6, 0.1, 0x5a4630, 0, 1.3, 0); vine.rotation.z = 0.12; g.add(vine);
+    g.add(box(1.3, 0.5, 0.9, 0x3f6e30, 0.1, 2.3, 0), box(0.9, 0.5, 1.1, 0x4a7c38, -0.2, 1.7, 0.1), box(0.7, 0.4, 0.6, 0x3f6e30, 0.3, 1.2, -0.1));
+    dots(16, 0x5a2a6e, 0.18, 1.5, 1.1, 2.4);
+  } else if (kind === 'pawpaw') {
+    g.add(box(0.14, 2.4, 0.14, 0x5a5448, 0, 1.2, 0));
+    for (let i = 0; i < 7; i++) { const leaf = box(0.9, 0.06, 0.34, 0x6a9a44, 0, 0, 0), a = i * 0.9; leaf.position.set(Math.cos(a) * 0.5, 1.7 + (i % 3) * 0.35, Math.sin(a) * 0.5); leaf.rotation.set(0, -a, -0.45); g.add(leaf); }
+    dots(4, 0xb8c466, 0.24, 0.8, 1.5, 2.1);
+  } else if (kind === 'chanterelle') {
+    for (let i = 0; i < 5; i++) { const x = (r(i) - 0.5) * 0.9, z = (r(i + 7) - 0.5) * 0.9; fruit.add(box(0.06, 0.12, 0.06, 0xf2c05a, x, 0.07, z), box(0.2, 0.05, 0.2, 0xf0a020, x, 0.15, z)); }
+  } else if (kind === 'morel') {
+    for (let i = 0; i < 3; i++) { const x = (r(i) - 0.5) * 0.7, z = (r(i + 7) - 0.5) * 0.7; fruit.add(box(0.07, 0.1, 0.07, 0xefe2c4, x, 0.06, z), box(0.11, 0.2, 0.11, 0x8a6a40, x, 0.2, z)); }
+  }
+  g.add(fruit); g.userData.fruit = fruit;
+  return g;
+}

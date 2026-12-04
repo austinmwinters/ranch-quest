@@ -134,6 +134,25 @@ const berries = () => svg(
   `<path d="M16 9 C14 5, 18 3, 21 4 C20 7, 18 9, 16 9 Z" fill="#4a8a3a" ${S}/>` +
   [[12, 13], [18, 12], [22, 16], [9, 18], [15, 18], [20, 21], [13, 23], [17, 25]].map(([x, y]) =>
     `<circle cx="${x}" cy="${y}" r="3.3" fill="#2e2248" ${S}/><circle cx="${x - 1}" cy="${y - 1}" r="0.9" fill="#8a7ab8"/>`).join(''));
+const fruit = (fill, shine, spots, r = 5, leaf = true) => svg(
+  (leaf ? `<path d="M16 8 C13 4, 17 2, 21 3 C20 6, 18 8, 16 8 Z" fill="#4a8a3a" ${S}/>` : '') +
+  spots.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" ${S}/><circle cx="${x - r * 0.35}" cy="${y - r * 0.35}" r="${r * 0.25}" fill="${shine}"/>`).join(''));
+const nuts = (fill, dark, round) => svg([[11, 13, -20], [21, 14, 30], [15, 22, 70]].map(([x, y, r]) =>
+  `<ellipse cx="${x}" cy="${y}" rx="${round ? 5.6 : 5.2}" ry="${round ? 5.2 : 4.4}" transform="rotate(${r} ${x} ${y})" fill="${fill}" ${S}/>` +
+  `<path d="M${x - 3} ${y - 2} q3 2 6 0" transform="rotate(${r} ${x} ${y})" fill="none" stroke="${dark}" stroke-width="1.1" stroke-linecap="round"/>`).join(''));
+const onions = () => svg([[10, -8], [16, 0], [22, 9]].map(([x, lean]) =>
+  `<path d="M${x} 24 L${x + lean * 0.6} 5" fill="none" stroke="#5a9a3e" stroke-width="2.6" stroke-linecap="round"/>` +
+  `<ellipse cx="${x}" cy="25" rx="3.2" ry="3.8" fill="#f2efe2" ${S}/>`).join(''));
+const pawpawIcon = () => svg(`<path d="M16 6 C12 3, 17 1, 21 3 C20 5, 18 6, 16 6 Z" fill="#4a8a3a" ${S}/>` +
+  `<ellipse cx="12" cy="17" rx="5.5" ry="8.5" transform="rotate(-18 12 17)" fill="#a8b858" ${S}/><ellipse cx="21" cy="18" rx="5.5" ry="8.5" transform="rotate(16 21 18)" fill="#b8c466" ${S}/>` +
+  `<circle cx="11" cy="20" r="1" fill="#6a5a2a"/><circle cx="22" cy="15" r="1" fill="#6a5a2a"/>`);
+const chanterelles = () => svg([[11, 15, 1], [21, 18, 0.85]].map(([x, y, k]) =>
+  `<path d="M${x - 2 * k} ${y + 11 * k} L${x - 1.5 * k} ${y} L${x + 1.5 * k} ${y} L${x + 2 * k} ${y + 11 * k} Z" fill="#f2c05a" ${S}/>` +
+  `<path d="M${x - 8 * k} ${y - 3 * k} Q${x} ${y - 7 * k} ${x + 8 * k} ${y - 3 * k} Q${x + 5 * k} ${y + 3 * k} ${x} ${y + 2 * k} Q${x - 5 * k} ${y + 3 * k} ${x - 8 * k} ${y - 3 * k} Z" fill="#f0a020" ${S}/>`).join(''));
+const morels = () => svg([[11, 16, 1], [21, 18, 0.85]].map(([x, y, k]) =>
+  `<rect x="${x - 2.2 * k}" y="${y + 3 * k}" width="${4.4 * k}" height="${8 * k}" rx="1.5" fill="#efe2c4" ${S}/>` +
+  `<path d="M${x} ${y - 11 * k} C${x + 6 * k} ${y - 7 * k}, ${x + 6 * k} ${y + 4 * k}, ${x} ${y + 5 * k} C${x - 6 * k} ${y + 4 * k}, ${x - 6 * k} ${y - 7 * k}, ${x} ${y - 11 * k} Z" fill="#8a6a40" ${S}/>` +
+  [[-2, -5], [2, -3], [-1.5, 0], [2, 2], [0, -8]].map(([a, b]) => `<ellipse cx="${x + a * k}" cy="${y + b * k}" rx="${1.3 * k}" ry="${1.7 * k}" fill="#4e3a20"/>`).join('')).join(''));
 const coins = () => svg([[16, 23], [13, 17.5], [18, 12]].map(([x, y]) =>
   `<ellipse cx="${x}" cy="${y + 2}" rx="8.5" ry="3.8" fill="#b88a1c" ${S}/><ellipse cx="${x}" cy="${y}" rx="8.5" ry="3.8" fill="#f0c84a" ${S}/>`).join('') +
   `<ellipse cx="18" cy="12" rx="5" ry="1.9" fill="none" stroke="#b88a1c" stroke-width="1"/>`);
@@ -223,6 +242,16 @@ export const ICONS = {
   venison: steak(true),
 
   pecans: pecans(),
+  wild_onion: onions(),
+  hickory_nut: nuts('#c8ad7a', '#7a6238', false),
+  walnut: nuts('#7c9a3c', '#4a6020', true),
+  plum: fruit('#c8363a', '#f2a0a0', [[11, 16], [21, 15], [16, 23]], 5.2),
+  persimmon: fruit('#ee8a2a', '#fbd08a', [[11, 17], [21, 16], [16, 24]], 5.4),
+  huckleberry: fruit('#2a3260', '#8a96d0', [[10, 14], [17, 12], [23, 16], [8, 20], [14, 19], [20, 22], [13, 25]], 3.1),
+  muscadine: fruit('#4a2458', '#b08ac8', [[11, 13], [18, 12], [23, 17], [9, 19], [15, 18], [20, 23], [13, 24]], 3.6),
+  pawpaw: pawpawIcon(),
+  chanterelle: chanterelles(),
+  morel: morels(),
   blackberries: berries(),
   stone: rock('#9a968e'),
   iron_ore: rock('#7e746c', '#b8552c'),

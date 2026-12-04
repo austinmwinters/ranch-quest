@@ -14,7 +14,7 @@ import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zo
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
-import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, inSlough, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, PLANTS, inSlough, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 import { Music } from './music.js';
 
@@ -523,6 +523,72 @@ function populate() {
     addEnt(e);
   }
 
+  // Wild plants to forage, each put where it would really grow.
+  {
+    const W = world.sizeX, H = world.sizeZ;
+    const reach = (x, z) => tileFree(x, z) && nav.reach[Math.floor(z / TILE) * nav.w + Math.floor(x / TILE)];
+    const ring = (x, z, r, test) => { for (let a = 0; a < 8; a++) if (test(x + Math.cos(a * 0.785) * r, z + Math.sin(a * 0.785) * r)) return true; return false; };
+    const river = (x, z) => { const zn = zoneAt(x, z); return zn >= 10 && zn < 10 + world.firstPond; };
+    const nearRiver = (x, z, r) => ring(x, z, r, river) || ring(x, z, r * 0.5, river);
+    const woods = (x, z) => zoneAt(x, z) === 1;
+    const bigTree = (x, z, kind, tall, r) => {
+      const gx = Math.floor(x / 8), gz = Math.floor(z / 8);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++)
+        for (const t of treeGrid.get((gx + a) + ':' + (gz + b)) || []) if (t.kind === kind && t.height > tall && Math.hypot(t.x - x, t.z - z) < r) return true;
+      return false;
+    };
+    const steep = (x, z) => { let lo = 1e9, hi = -1e9; for (const [a, b] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) { const h = ground(x + a, z + b); lo = Math.min(lo, h); hi = Math.max(hi, h); } return hi - lo; };
+    const plant = (key, x, z) => {
+      const P = PLANTS[key], tree = key === 'persimmon' || key === 'pawpaw' || key === 'muscadine' || key === 'plum';
+      const e = { type: 'thing', plant: key, name: P.name, x, z, r: tree ? 1.2 : 0.8, h: tree ? 2.6 : 0.7, reach: tree ? 2.6 : 1.8, model: M.makePlant(key), emptyUntil: 0, examine: P.examine };
+      e.model.rotation.y = seeded(x * 3.3 + z) * 6.28;
+      e.use = { label: P.verb, fn: () => gather(e) };
+      addEnt(e);
+    };
+    const grow = (key, want, gap, ok, salt) => {
+      for (let i = 0, made = 0; i < 9000 && made < want; i++) {
+        const x = 20 + seeded(i * 1.93 + salt) * (W - 40), z = 20 + seeded(i * 2.71 + salt * 3.1) * (H - 40);
+        if (zoneAt(x, z) >= 10 || !reach(x, z) || !ok(x, z)) continue;
+        if (ents.some(e => e.plant && Math.hypot(e.x - x, e.z - z) < (e.plant === key ? gap : 4))) continue;
+        plant(key, x, z); made++;
+      }
+    };
+    const home = (x, z) => Math.hypot(x - START.x, z - START.z);
+    // wild onions: along the way up to the Prettiest Place, and in damp woods by the river
+    const [, px, pz] = PLACES[6];
+    for (const g of gates) gateTiles(g, false);
+    const way = findPath(START.x, START.z, cabin ? cabin.x + 3 : px, cabin ? cabin.z + 3 : pz, 0);
+    for (const g of gates) gateTiles(g, !g.open);
+    if (way) for (let k = 0, made = 0; k < 400 && made < 14; k++) {
+      const at = way[Math.floor(way.length * (0.5 + 0.48 * seeded(k * 5.3)))];
+      const x = at.x + (seeded(k * 1.7) - 0.5) * 9, z = at.z + (seeded(k * 2.9 + 4) - 0.5) * 9;
+      if (zoneAt(x, z) >= 10 || !reach(x, z) || ents.some(e => e.plant && Math.hypot(e.x - x, e.z - z) < 12)) continue;
+      plant('onion', x, z); made++;
+    }
+    grow('onion', 8, 60, (x, z) => woods(x, z) && nearRiver(x, z, 30), 11);
+    // persimmons: old-field trees, at the edge where pasture meets woods
+    grow('persimmon', 14, 90, (x, z) => zoneAt(x, z) === 0 && home(x, z) > 110 && ring(x, z, 10, woods) && !ring(x, z, 4, woods), 23);
+    // wild plums: thickets along the fence rows
+    for (let i = 7, made = 0; i * 4 < world.fences.length && made < 10; i += 31) {
+      const F = world.fences, k = i * 4, p = nearestFree((F[k] + F[k + 2]) / 2 + 2, (F[k + 1] + F[k + 3]) / 2 + 2, 5);
+      if (!p || zoneAt(p.x, p.z) >= 10 || home(p.x, p.z) < 90 || ents.some(e => (e.plant || e.sag) && Math.hypot(e.x - p.x, e.z - p.z) < 60)) continue;
+      plant('plum', p.x, p.z); made++;
+    }
+    // hickory nuts: under the big hardwoods, away from the river
+    grow('hickory', 26, 55, (x, z) => woods(x, z) && bigTree(x, z, 1, 14, 6) && !nearRiver(x, z, 50), 37);
+    // black walnuts: rich bottom land near the river
+    grow('walnut', 12, 80, (x, z) => bigTree(x, z, 1, 16, 7) && nearRiver(x, z, 45) && !nearRiver(x, z, 10), 41);
+    // muscadines: climbing at the edge of the woods by the water
+    grow('muscadine', 12, 90, (x, z) => woods(x, z) && nearRiver(x, z, 30) && bigTree(x, z, 1, 10, 6), 53);
+    // huckleberries: thin, rocky soil on the steep pine ridges
+    grow('huckleberry', 18, 60, (x, z) => zoneAt(x, z) > 0 && ground(x, z) > 14 && (steep(x, z) > 1.6 || bigTree(x, z, 0, 8, 7)), 61);
+    // pawpaws: deep shade right by the river and the slough
+    grow('pawpaw', 9, 110, (x, z) => woods(x, z) && nearRiver(x, z, 18), 71);
+    // chanterelles: under oaks on the hills;  morels: river bottoms, and few of them
+    grow('chanterelle', 12, 110, (x, z) => woods(x, z) && bigTree(x, z, 1, 12, 5) && !nearRiver(x, z, 70) && ground(x, z) > 8, 83);
+    grow('morel', 6, 200, (x, z) => woods(x, z) && nearRiver(x, z, 28) && !nearRiver(x, z, 8), 97);
+  }
+
   // rocks to mine
   ROCKS.forEach(([x, z, ore]) => {
     const p = spot(x, z);
@@ -673,6 +739,19 @@ function stepOut() {
  * Mending fence is how you learn. The cabin is the real job: four stages,
  * each needing a Building level and a pile of one material carried up to the
  * site. Click the site to set in place whatever you are carrying. */
+/* Pick, pull or gather from a wild plant. It grows back after a while. */
+function gather(e) {
+  const P = PLANTS[e.plant], what = ITEMS[P.item].name.toLowerCase();
+  if (e.emptyUntil > time) return UI.log(`The ${P.name.toLowerCase().replace(/s$/, '')} has been picked over. Give it a while.`.replace('The wild onion ', 'These wild onions ').replace('has been', /onion|nut|chanterelle|morel/.test(e.plant) ? 'have been' : 'has been'));
+  if (level('Foraging') < P.level) return UI.log(`You need Foraging level ${P.level} to know ${what} when you see them.`, 'bad');
+  if (freeSlots() === 0 && !countItem(P.item)) return UI.log('Your backpack is full.', 'bad');
+  const n = P.n[0] + Math.floor(rand() * (P.n[1] - P.n[0] + 1));
+  addItem(P.item, n); addXp('Foraging', P.xp);
+  UI.log(`You ${P.verb.toLowerCase()} ${n === 1 ? 'a ' + what.replace(/s$/, '') : n + ' ' + what}.`, 'good');
+  e.emptyUntil = time + P.back; e.model.userData.fruit.visible = false;
+  refresh();
+}
+
 function mendFence(e) {
   if (e.dead) return;
   if (!logCount()) return UI.log('You need a log to cut a new post from.');
@@ -2022,6 +2101,7 @@ function slowUpdate() {
     else if (e.fire && e.ttl < 12) e.model.scale.setScalar(0.5 + e.ttl / 24);       // dying down
     if (e.type === 'npc') e.mark.textContent = npcMark(e);
     if (e.sag && e.dead && time > e.backAt) { e.dead = false; e.model.visible = true; }
+    if (e.plant && e.emptyUntil && time > e.emptyUntil) { e.emptyUntil = 0; e.model.userData.fruit.visible = true; }
   }
   // arriving somewhere new
   PLACES.forEach(([name, x, z, r], i) => {

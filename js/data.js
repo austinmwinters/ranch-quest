@@ -96,6 +96,16 @@ export const ITEMS = {
 
   pecans:       { name: 'Pecans', icon: '🥜', stack: true, value: 2, heal: 1, examine: 'From the orchard.' },
   blackberries: { name: 'Blackberries', icon: '🫐', stack: true, value: 3, heal: 2, examine: 'Worth the scratches.' },
+  wild_onion:   { name: 'Wild onions', icon: '🧅', stack: true, value: 2, heal: 1, examine: 'Slim green onions, pulled in the spring. Good scrambled with eggs.' },
+  hickory_nut:  { name: 'Hickory nuts', icon: '🌰', stack: true, value: 3, heal: 2, examine: 'Hard as rocks. The meat inside is sweeter than a pecan.' },
+  plum:         { name: 'Wild plums', icon: '🍒', stack: true, value: 4, heal: 2, examine: 'Small, red and tart. They grow in thickets along the fence rows.' },
+  persimmon:    { name: 'Persimmons', icon: '🍊', stack: true, value: 6, heal: 3, examine: 'Soft, orange and sweet as honey when ripe. Pick one too soon and your mouth turns inside out.' },
+  huckleberry:  { name: 'Huckleberries', icon: '🫐', stack: true, value: 6, heal: 2, examine: 'Small dark berries from the dry, rocky ridges.' },
+  walnut:       { name: 'Black walnuts', icon: '🌰', stack: true, value: 8, heal: 3, examine: 'The green husks stain your hands for a week.' },
+  muscadine:    { name: 'Muscadines', icon: '🍇', stack: true, value: 9, heal: 3, examine: 'Thick-skinned wild grapes, dark purple. Makes the best jelly there is.' },
+  pawpaw:       { name: 'Pawpaws', icon: '🥭', stack: true, value: 16, heal: 6, examine: 'A soft green fruit that tastes like banana custard. They grow in the shade by the river.' },
+  chanterelle:  { name: 'Chanterelles', icon: '🍄', stack: true, value: 28, heal: 5, examine: 'Golden mushrooms that smell faintly of apricots. They come up under the oaks after summer rain.' },
+  morel:        { name: 'Morels', icon: '🍄', stack: true, value: 60, heal: 7, examine: 'Honeycombed and hollow. People keep their morel spots secret their whole lives.' },
   stone:        { name: 'River stone', icon: '🪨', value: 4, examine: 'A smooth grey stone.' },
   iron_ore:     { name: 'Iron ore', icon: '🟤', value: 22, examine: 'Heavy, rusty-looking rock.' },
 
@@ -168,6 +178,32 @@ export const TREES = [
   { name: 'Pecan tree', skill: 'Foraging', verb: 'Gather pecans from', level: 1, xp: 15, item: 'pecans', examine: "Granddad would skin you if you cut one of these down." },
   { name: 'Blackberry bush', skill: 'Foraging', verb: 'Pick berries from', level: 5, xp: 22, item: 'blackberries', examine: 'Thorny, but full of berries.' },
 ];
+
+/* Wild plants to forage, apart from the pecan trees and blackberry bushes above.
+ * level = Foraging level needed, n = how many you get (least, most),
+ * back = seconds before it can be picked again.                           */
+export const PLANTS = {
+  onion:       { name: 'Wild onions', verb: 'Pull', level: 1, xp: 14, item: 'wild_onion', n: [2, 4], back: 150,
+                 examine: 'A clump of wild onions. You can smell them before you see them.' },
+  hickory:     { name: 'Hickory nuts', verb: 'Gather', level: 3, xp: 20, item: 'hickory_nut', n: [2, 5], back: 180,
+                 examine: 'Hickory nuts lying in the leaves, a few already chewed by squirrels.' },
+  plum:        { name: 'Wild plum thicket', verb: 'Pick', level: 6, xp: 26, item: 'plum', n: [2, 5], back: 200,
+                 examine: 'A thorny thicket of wild plum along the fence.' },
+  persimmon:   { name: 'Persimmon tree', verb: 'Pick', level: 8, xp: 32, item: 'persimmon', n: [2, 4], back: 220,
+                 examine: 'A persimmon tree, its bark cracked into little squares like alligator hide.' },
+  huckleberry: { name: 'Huckleberry bush', verb: 'Pick', level: 10, xp: 38, item: 'huckleberry', n: [3, 6], back: 220,
+                 examine: 'A low, tough bush that likes thin soil and rock.' },
+  walnut:      { name: 'Black walnuts', verb: 'Gather', level: 12, xp: 45, item: 'walnut', n: [2, 4], back: 240,
+                 examine: 'Green-husked walnuts dropped from the big tree overhead.' },
+  muscadine:   { name: 'Muscadine vine', verb: 'Pick', level: 15, xp: 55, item: 'muscadine', n: [3, 6], back: 260,
+                 examine: 'A wild grape vine as thick as your wrist, climbing for the light.' },
+  pawpaw:      { name: 'Pawpaw tree', verb: 'Pick', level: 20, xp: 75, item: 'pawpaw', n: [1, 3], back: 300,
+                 examine: 'A small tree with long drooping leaves, growing in the shade near water.' },
+  chanterelle: { name: 'Chanterelles', verb: 'Pick', level: 25, xp: 100, item: 'chanterelle', n: [1, 3], back: 360,
+                 examine: 'Golden mushrooms pushing up through the oak leaves.' },
+  morel:       { name: 'Morels', verb: 'Pick', level: 30, xp: 150, item: 'morel', n: [1, 2], back: 480,
+                 examine: 'Morels. Hard to see, even when you are looking straight at them.' },
+};
 
 /* ----------------------------------------------------------- creatures
  * All of these live in the Ouachita country of south-east Oklahoma.
