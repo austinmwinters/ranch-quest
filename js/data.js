@@ -57,6 +57,14 @@ export const ITEMS = {
   firefly:      { name: 'Firefly', icon: '✨', stack: true, value: 0, examine: 'It blinks green in the jar. Let them go in the morning.' },
   pie:          { name: "Nana's pecan pie", icon: '🥧', stack: true, value: 30, heal: 14, examine: 'Still warm. Nothing better on this earth.' },
 
+  stew:         { name: 'Rabbit stew', icon: '🍲', value: 30, heal: 10, examine: "Rabbit and wild onions, simmered on Nana's stove." },
+  venison_stew: { name: 'Venison stew', icon: '🍲', value: 70, heal: 18, examine: 'Thick, dark and peppery. It sticks to your ribs.' },
+  hunter_stew:  { name: "Hunter's stew", icon: '🍲', value: 180, heal: 30, examine: 'Venison, wild onions and golden chanterelles. Nana only makes this for company.' },
+  berry_jelly:  { name: 'Blackberry jelly', icon: '🫙', value: 40, heal: 8, examine: 'A jar of blackberry jelly, sealed with wax.' },
+  plum_jelly:   { name: 'Wild plum jelly', icon: '🫙', value: 50, heal: 9, examine: 'Tart and red as a stop sign.' },
+  grape_jelly:  { name: 'Muscadine jelly', icon: '🫙', value: 85, heal: 12, examine: 'Dark purple muscadine jelly. Nana wins ribbons with this.' },
+  pudding:      { name: 'Persimmon pudding', icon: '🍮', value: 75, heal: 14, examine: 'Dense, sweet and spiced, with pecans on top.' },
+
   flake:        { name: 'Stone flake', icon: '◽', stack: true, value: 0, craft: true, examine: 'A sharp chip of chert, struck off by somebody making a tool a very long time ago.' },
   sherd:        { name: 'Pottery sherd', icon: '🏺', stack: true, value: 0, examine: 'A piece of a clay pot, with lines pressed into it before it was fired.' },
   arrowhead:    { name: 'Arrowhead', icon: '🔻', stack: true, value: 0, craft: true, examine: 'A small stone point, chipped to an edge on both sides. Somebody hunted here long before the ranch.' },
@@ -179,6 +187,18 @@ export const TREES = [
   { name: 'Blackberry bush', skill: 'Foraging', verb: 'Pick berries from', level: 5, xp: 22, item: 'blackberries', examine: 'Thorny, but full of berries.' },
 ];
 
+/* Things made at the stove with Nana. Same shape as RECIPES, but they use Cooking. */
+export const KITCHEN = [
+  { name: 'Rabbit stew', level: 1, xp: 60, needs: { raw_rabbit: 1, wild_onion: 3 }, makes: ['stew', 1] },
+  { name: 'Blackberry jelly', level: 5, xp: 70, needs: { blackberries: 8 }, makes: ['berry_jelly', 1] },
+  { name: 'Wild plum jelly', level: 7, xp: 85, needs: { plum: 8 }, makes: ['plum_jelly', 1] },
+  { name: 'Venison stew', level: 8, xp: 120, needs: { raw_venison: 1, wild_onion: 4 }, makes: ['venison_stew', 1] },
+  { name: 'Persimmon pudding', level: 10, xp: 120, needs: { persimmon: 6, pecans: 6 }, makes: ['pudding', 1] },
+  { name: 'Muscadine jelly', level: 12, xp: 130, needs: { muscadine: 8 }, makes: ['grape_jelly', 1] },
+  { name: 'Pecan pie', level: 15, xp: 160, needs: { pecans: 12 }, makes: ['pie', 1] },
+  { name: "Hunter's stew", level: 25, xp: 320, needs: { raw_venison: 1, wild_onion: 3, chanterelle: 2 }, makes: ['hunter_stew', 1] },
+];
+
 /* Wild plants to forage, apart from the pecan trees and blackberry bushes above.
  * level = Foraging level needed, n = how many you get (least, most),
  * back = seconds before it can be picked again.                           */
@@ -298,7 +318,7 @@ export const CABIN = [
 export const QUEST_NAMES = {
   supper: 'Supper Time', wood: 'Winter Wood', dogs: 'Round Up the Dogs',
   mark: "Ten Out of Mark's Pond", varmints: 'Pecan Thieves', car: 'The Old Car',
-  fence: 'Good Fences', truck: 'Keys Are in It', canoe: 'The Red Canoe',
+  stew: 'Something for the Pot', fence: 'Good Fences', truck: 'Keys Are in It', canoe: 'The Red Canoe',
   dinner: 'Sunday Dinner', winter: 'Meat for Winter', older: 'Older Than Arrowheads',
   hundred: 'A Hundred in a Day', river: 'River Monsters', cats: 'What Hunts the Overlook', axe: 'The Oldest Thing in the Ground',
   ranch: 'The Ranch Is Yours',

@@ -315,6 +315,7 @@ export const UI = {
         '<b>Building:</b> mend sagging fences (click one with a log and an axe in your pack) to learn, then carry stone and logs up to the cabin site and click it.',
         '<b>Making things:</b> click a feather, arrow shaft or stone flake in your backpack, or right-click a log.',
         '<b>Foraging:</b> besides pecans and blackberries there are wild onions, hickory nuts, plums, persimmons, huckleberries, walnuts, muscadines, pawpaws and mushrooms, each growing where it really would. Click one to pick it. The better ones need a higher Foraging level.',
+        '<b>Nana\'s kitchen:</b> talk to Nana and choose to cook with her. She turns what you bring in into stew, jelly, pudding and pie, which heal far more than the raw stuff.',
         '<b>Night</b> falls every so often. Sleep in a bed to skip to morning.',
         '<b>Music:</b> the tune changes with where you are and what you are doing. Pick tunes, change the volume or turn it off in the <b>\u266a</b> tab, or press <b>M</b>.',
         'Talk to <b>Granddad</b> by the house to get started.',

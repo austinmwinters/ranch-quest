@@ -153,6 +153,10 @@ const morels = () => svg([[11, 16, 1], [21, 18, 0.85]].map(([x, y, k]) =>
   `<rect x="${x - 2.2 * k}" y="${y + 3 * k}" width="${4.4 * k}" height="${8 * k}" rx="1.5" fill="#efe2c4" ${S}/>` +
   `<path d="M${x} ${y - 11 * k} C${x + 6 * k} ${y - 7 * k}, ${x + 6 * k} ${y + 4 * k}, ${x} ${y + 5 * k} C${x - 6 * k} ${y + 4 * k}, ${x - 6 * k} ${y - 7 * k}, ${x} ${y - 11 * k} Z" fill="#8a6a40" ${S}/>` +
   [[-2, -5], [2, -3], [-1.5, 0], [2, 2], [0, -8]].map(([a, b]) => `<ellipse cx="${x + a * k}" cy="${y + b * k}" rx="${1.3 * k}" ry="${1.7 * k}" fill="#4e3a20"/>`).join('')).join(''));
+const jar = (fill) => svg(`<rect x="9" y="10" width="14" height="18" rx="3" fill="${fill}" ${S}/><rect x="10" y="5" width="12" height="5" rx="1.2" fill="#c8b070" ${S}/>` +
+  `<rect x="11.5" y="15" width="9" height="7" rx="1" fill="#f4eeda" stroke="${INK}" stroke-width="0.8"/><path d="M11.5 12.5 v3" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity="0.6"/>`);
+const bowl = (fill, bits) => svg(steam + `<path d="M4 15 H28 C28 23, 23 28, 16 28 C9 28, 4 23, 4 15 Z" fill="#d8cdb4" ${S}/><ellipse cx="16" cy="15" rx="12" ry="4" fill="${fill}" ${S}/>` +
+  [[11, 14.5], [17, 16], [21, 14]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="${bits}"/>`).join(''));
 const coins = () => svg([[16, 23], [13, 17.5], [18, 12]].map(([x, y]) =>
   `<ellipse cx="${x}" cy="${y + 2}" rx="8.5" ry="3.8" fill="#b88a1c" ${S}/><ellipse cx="${x}" cy="${y}" rx="8.5" ry="3.8" fill="#f0c84a" ${S}/>`).join('') +
   `<ellipse cx="18" cy="12" rx="5" ry="1.9" fill="none" stroke="#b88a1c" stroke-width="1"/>`);
@@ -242,6 +246,13 @@ export const ICONS = {
   venison: steak(true),
 
   pecans: pecans(),
+  stew: bowl('#a8743c', '#e8e2c8'),
+  venison_stew: bowl('#74421e', '#d8a060'),
+  hunter_stew: bowl('#8a5a24', '#f0a020'),
+  berry_jelly: jar('#3a2450'),
+  plum_jelly: jar('#c8363a'),
+  grape_jelly: jar('#5a2a6e'),
+  pudding: bowl('#c8722a', '#8a5a30'),
   wild_onion: onions(),
   hickory_nut: nuts('#c8ad7a', '#7a6238', false),
   walnut: nuts('#7c9a3c', '#4a6020', true),

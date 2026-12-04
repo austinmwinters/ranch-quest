@@ -14,7 +14,7 @@ import { world, nav, TILE, loadWorld, buildScene, ground, standY, waterLevel, zo
 import * as M from './models.js';
 import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
-import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, PLANTS, inSlough, xpForLevel, levelForXp } from './data.js';
+import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, KITCHEN, FINDS, CABIN, PLANTS, inSlough, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
 import { Music } from './music.js';
 
@@ -1606,9 +1606,10 @@ function make(r, times) {
   }
   if (!made) return;
   player.swingT = 0.5;
-  addXp('Crafting', r.xp * made);
+  addXp(r.skill || 'Crafting', r.xp * made);
+  questEvent('made', { item: r.makes[0], n: made });
   const it = ITEMS[r.makes[0]], n = made * r.makes[1];
-  UI.log(`You make ${n > 1 ? n + ' ' + it.name.toLowerCase() + 's' : (/^[aeiou]/i.test(it.name) ? 'an ' : 'a ') + it.name.toLowerCase()}.`, 'good');
+  UI.log(`You make ${n > 1 ? n + ' ' + it.name.toLowerCase().replace(/s$/, '').replace(/y$/, 'ie') + 's' : (/^[aeiou]/i.test(it.name) ? 'an ' : 'a ') + it.name.toLowerCase()}.`, 'good');
   refresh();
 }
 function openCrafting() {
@@ -1626,6 +1627,23 @@ function openCrafting() {
   }
   opts.push({ label: opts.length ? 'That will do.' : 'Nothing I can make yet.' });
   UI.dialog('Making things', `With a pocket knife and patience (Crafting level ${lv}):\n\n${lines.join('\n')}`, opts);
+}
+
+/* Cooking with Nana at her stove: stews, jellies, pudding and pie from what you bring in. */
+function openKitchen() {
+  const lv = level('Cooking'), opts = [], lines = [];
+  const needText = (r) => Object.entries(r.needs).map(([id, n]) => `${n} ${ITEMS[id].name.toLowerCase().replace(/^raw /, '')}`.replace(/^1 (.*?)s?$/, '1 $1')).join(' + ');
+  for (const r of KITCHEN) {
+    const R = { ...r, skill: 'Cooking' }, n = canMake(R);
+    if (r.level > lv) { lines.push(`${r.name}: needs Cooking level ${r.level}.`); continue; }
+    lines.push(`${r.name}: ${needText(r)}.`);
+    if (n > 0) {
+      opts.push({ label: r.name, fn: () => { make(R, 1); openKitchen(); } });
+      if (n > 1) opts.push({ label: `${r.name} × ${Math.min(n, 10)}`, fn: () => { make(R, 10); openKitchen(); } });
+    }
+  }
+  opts.push({ label: opts.length ? 'That will do, Nana.' : "I'll go and find some." });
+  UI.dialog('Nana', `"Wash your hands and tie on an apron. What have you brought me?" (Cooking level ${lv})\n\n${lines.join('\n')}`, opts);
 }
 
 /* Dragging in the backpack: put an item in another slot, swapping if it is taken. */
@@ -1863,6 +1881,18 @@ Object.assign(QUESTS, {
     journal: (s) => s === DONE ? 'You learned to paddle the red canoe.' : s ? `Paddle the red canoe 500 metres: ${Math.min(500, Math.round(count('paddled')))} so far. It is at the landing below the house.` : "Mark, at his pond out east, says nobody knows the ranch until they've seen it from the river.",
   },
 
+  stew: {
+    npc: 'nana', after: 'fireflies',
+    offer: "You have been living on fried fish and it shows. Come cook with me. Bring me a rabbit, dressed but not cooked, and three wild onions. They come up along the path to the Prettiest Place, you will smell them. We will put a stew on, and I will show you how the kitchen works.",
+    accept: "I'll bring a rabbit and onions.",
+    remind: () => count('stewMade') ? "That stew is ready, sugar. Sit down." : `Rabbit ${has('raw_rabbit', 1)} of 1, wild onions ${has('wild_onion', 3)} of 3. When you have them, ask to cook with me.`,
+    on: { made(d) { if (d.item === 'stew') tally('stewMade', d.n, 1, 'The stew is on. Nana is setting the table.'); } },
+    ready: () => count('stewMade') >= 1,
+    finish() { give('berry_jelly', 2); give('coins', 30); addXp('Cooking', 150); addXp('Foraging', 100); },
+    done: "Now that is a meal. Anything that grows on this place, you bring it in and we will make something of it: plums and muscadines for jelly, persimmons for pudding, pecans for pie. Here are two jars of last summer's blackberry.",
+    journal: (s) => s === DONE ? 'You made rabbit stew with Nana. She will cook with you any time.' : s ? (count('stewMade') ? 'The stew is made. Talk to Nana.' : `Bring Nana a raw rabbit (${has('raw_rabbit', 1)}) and 3 wild onions (${has('wild_onion', 3)}), then choose "Cook something with Nana". Onions grow along the path to the Prettiest Place.`) : 'Nana thinks you are not eating right.',
+  },
+
   /* ----- intermediate ----- */
   dinner: {
     npc: 'nana', after: 'fireflies',
@@ -1987,7 +2017,8 @@ QUESTS.mark.journal = ((old) => (s) => s ? old(s) : 'Mark, at his pond out east,
 const STORY = {
   supper:    [1, null, "When you've a minute, ask me about the woodpile. And look in on Nana in the kitchen. She's been asking after you.", ['wood', 'fireflies'], '60 coins, Cooking experience'],
   wood:      [1, null, "Adam has fence down all over and could use a hand that knows an axe. His house is the furthest west. And those fool dogs are out again, so ask me about them.", ['fence', 'dogs'], 'A good axe'],
-  fireflies: [1, null, "Now go and see Dell, by the equipment shed. He taught your daddy to hunt and he has been wanting to teach you.", ['hunt', 'dinner'], "Nana's pecan pie"],
+  fireflies: [1, null, "Now go and see Dell, by the equipment shed. He taught your daddy to hunt and he has been wanting to teach you. And come back hungry: I mean to teach you to cook.", ['hunt', 'stew'], "Nana's pecan pie"],
+  stew:      [1, null, "When you can cook a little, I have a Sunday dinner to put on.", ['dinner'], '2 jars of blackberry jelly, Cooking and Foraging experience'],
   fence:     [1, null, "Next I'll show you the truck. Ask me when you're ready.", ['truck'], 'A toolbox'],
   truck:     [1, null, "Mark keeps a red canoe at the landing. Go see him at his pond out east: that's the other way to get around this place.", ['canoe'], 'A pickaxe'],
   dogs:      [1, null, "One of them was out at Mark's pond, wasn't he? Mark is out there most days. Ask him about the canoe.", ['canoe'], 'Work gloves, 100 coins'],
@@ -2045,6 +2076,7 @@ function talkTo(npc) {
     opts.push({ label: 'Anything else need doing?', fn: () => UI.dialog(npc.name, next[1].offer, [{ label: next[1].accept, fn: () => setStage(next[0], 1) }, { label: 'Not right now.' }]) });
   }
   if (npc.id === 'adam') opts.push({ label: "Let's see what you've got.", fn: () => UI.openShop(SHOP) });
+  if (npc.id === 'nana') opts.push({ label: 'Cook something with Nana.', fn: openKitchen });
   if (npc.id === 'nana' && !isNight()) opts.push({ label: 'Sit at the kitchen table with Nana until dark.', fn: () => { state.clock = 0.795; litAs = -1; UI.banner('Dusk', 'The fireflies are coming up'); UI.log('You sit and talk while the light goes. The first fireflies rise out of the grass.'); } });
   // lost the thing they gave you? they have another
   if (npc.id === 'dell' && stage('hunt') > 0 && !countItem('bow') && state.gear.weapon !== 'bow') { give('bow'); words = "Lost the bow? I made a spare. Look after this one."; refresh(); }
