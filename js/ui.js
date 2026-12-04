@@ -275,6 +275,7 @@ export const UI = {
         '<b>Building:</b> mend sagging fences (click one with a log and an axe in your pack) to learn, then carry stone and logs up to the cabin site and click it.',
         '<b>Making things:</b> click a feather, arrow shaft or stone flake in your backpack, or right-click a log.',
         '<b>Night</b> falls every so often. Sleep in a bed to skip to morning.',
+        '<b>Music:</b> the tune changes with where you are and what you are doing. Press <b>M</b> or the \u266a button to turn it off.',
         'Talk to <b>Granddad</b> by the house to get started.',
         'The game saves by itself.',
       ].join('<br><br>')));

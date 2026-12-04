@@ -16,6 +16,7 @@ import { setupInteriors, updateInteriors } from './interiors.js';
 import { buildScenery } from './scenery.js';
 import { ITEMS, SKILLS, COOKING, FISH, WATERS, TACKLE, TREES, MOBS, SHOP, PLACES, QUEST_NAMES, RECIPES, FINDS, CABIN, xpForLevel, levelForXp } from './data.js';
 import { UI } from './ui.js';
+import { Music } from './music.js';
 
 const SAVE_KEY = 'ranch-quest-save-1';
 const NORTH = 320;                     // metres of map north of the old top edge; positions below are measured from that old edge
@@ -936,7 +937,7 @@ canvas.addEventListener('wheel', (e) => {
   cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.0022), 7, 90);
   cam.yaw -= e.deltaX * 0.003;
 }, { passive: false });
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r' && !creating) toggleRun(); if (e.key.toLowerCase() === 'e' && !creating) getOut(); if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; keys[e.key.toLowerCase()] = true; if (e.key.toLowerCase() === 'r' && !creating) toggleRun(); if (e.key.toLowerCase() === 'e' && !creating) getOut(); if (e.key.toLowerCase() === 'm' && !creating) toggleMusic(); if (e.key === 'Escape') { UI.closeMenu(); UI.closeDialog(); UI.closeShop(); } });
 addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
 
 document.getElementById('compass').addEventListener('click', () => { cam.yaw = -5 * Math.PI / 180; });   // face true north
@@ -1834,6 +1835,24 @@ function updateHover() {
   } else { UI.hover(p.ground ? 'Walk here' : ''); canvas.style.cursor = 'default'; }
 }
 
+/* ---------- music: which tune fits where the player is ---------- */
+const musicBtn = document.getElementById('music');
+function showMusic() { musicBtn.classList.toggle('on', Music.on); musicBtn.title = (Music.on ? 'Music is on' : 'Music is off') + ' (M key)'; }
+function toggleMusic() { UI.log(Music.toggle() ? 'Music on.' : 'Music off.'); showMusic(); }
+musicBtn.addEventListener('click', toggleMusic);
+Music.onTune = (name) => UI.log('\u266a ' + name, 'tune');
+addEventListener('pointerdown', () => Music.wake());
+addEventListener('keydown', () => Music.wake());
+showMusic();
+let musicT = 0;
+function updateMusic(dt) {
+  if ((musicT -= dt) > 0) return;
+  musicT = 0.5;
+  const near = (i) => Math.hypot(player.x - PLACES[i][1], player.z - PLACES[i][2]) < PLACES[i][3];
+  Music.setScene(player.fighting ? 'fight' : driving ? 'drive' : afloat ? 'river' : indoors >= 0 ? 'indoors'
+    : near(6) ? 'prettiest' : isNight() ? 'night' : near(0) ? 'compound' : near(2) || near(3) || near(4) || near(5) ? 'quiet' : 'roam');
+}
+
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000 || 0);
@@ -1848,6 +1867,7 @@ function frame(now) {
   updateLight(dt);
   const night = isNight();
   updatePlayer(dt);
+  updateMusic(dt);
   for (const e of ents) {
     if (e.type === 'mob') updateMob(e, dt);
     else if (e.type === 'dog') {
