@@ -168,3 +168,12 @@ svg.icon { width: 1.25em; height: 1.25em; vertical-align: middle; filter: drop-s
 .music-row button { padding: 4px 10px; font-size: 13px; background: var(--wood-light); color: var(--paper); border: 2px solid var(--edge); border-radius: 5px; cursor: pointer; }
 .music-row button.on { background: var(--gold); color: var(--ink); }
 .music-row input { flex: 1; min-width: 0; }
+.qtier { margin: 10px 0 2px; font-size: 14px; color: var(--paper); border-bottom: 1px solid var(--edge); padding-bottom: 2px; display: flex; justify-content: space-between; }
+.qtier span { font-size: 12px; opacity: 0.8; }
+.qblurb { margin-bottom: 6px; color: var(--paper); }
+.qrow span { display: block; }
+.qrow.locked { opacity: 0.6; border-left-color: #6a5a48; }
+.qneeds i { font-style: normal; }
+.qneeds i.ok { color: var(--green); }
+.qneeds i.no { color: #ff9a8a; }
+.qreward { color: var(--gold); }

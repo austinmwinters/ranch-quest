@@ -573,6 +573,7 @@ let driveXp = 0;
 const underWheels = new THREE.Color();
 function wearTruck(metres) {
   if ((driveXp += metres) >= 150) { driveXp -= 150; addXp('Driving', 12); }
+  questEvent('drive', { metres });
   groundColour(player.x, player.z, underWheels);
   const road = underWheels.r > underWheels.g * 1.02;                        // red dirt or ruts under the wheels
   state.truckWear += metres * (road ? 0.006 : 0.03) * (1 - Math.min(0.6, level('Driving') * 0.02));
@@ -678,6 +679,7 @@ function mendFence(e) {
   takeAny(ANY_LOG, 1);
   player.swingT = 0.6;
   addXp('Building', 60);
+  questEvent('fence', {});
   e.dead = true; e.model.visible = false; e.backAt = time + 300;
   UI.log('You cut a post, tamp it in and pull the wire tight. Good as new.', 'good');
   refresh();
@@ -874,6 +876,10 @@ function tackleBox() {
 
 function rest() {
   state.hp = maxHp(); state.energy = 100;
+  if (stage('ranch') === 1 && !count('sawRanch') && Math.hypot(player.x - PLACES[6][1], player.z - PLACES[6][2]) < PLACES[6][3]) {
+    state.counts.sawRanch = 1;
+    UI.log('From the porch you can see all of it: the bend of the river, the pastures, the smoke from the house. Go and tell Granddad.', 'quest');
+  }
   const slept = isNight();
   if (slept) { state.clock = 0.27; litAs = -1; }
   UI.log(slept ? 'You sleep the night through and wake at sunrise.' : 'You lie down for a while and wake up rested.', 'good');
@@ -1029,7 +1035,9 @@ function updatePlayer(dt) {
     canoe.model.position.set(canoe.x, canoe.y, canoe.z);
     if (walking) {
       canoe.model.rotation.y = player.model.rotation.y;
-      if ((paddleXp += Math.hypot(player.x - fromX, player.z - fromZ)) >= 70) { paddleXp -= 70; addXp('Canoeing', 10); }
+      const paddled = Math.hypot(player.x - fromX, player.z - fromZ);
+      if ((paddleXp += paddled) >= 70) { paddleXp -= 70; addXp('Canoeing', 10); }
+      questEvent('paddle', { metres: paddled });
     }
     canoe.model.rotation.z = Math.sin(time * 1.7) * 0.03;      // rocking a little
   }
@@ -1166,7 +1174,7 @@ function reelIn(spotEnt) {
   if (gone) lose();
   UI.log((n === 2 ? `You catch two ${what}, one after the other.` : `You catch ${/^[aeiou]/.test(what) ? 'an' : 'a'} ${what}.`) +
          (gone ? (countItem(tk) ? ' The worm is gone; you thread on another.' : ' That was your last worm.') : ''), 'good');
-  if (spotEnt.tag === 'mark' && state.quests.mark === 1) for (let i = 0; i < n; i++) bump('markFish', 10, "That makes ten. Mark will want to hear about it.");
+  questEvent('fish', { kind, n, mark: spotEnt.tag === 'mark', afloat });
 }
 
 function updateActivity(dt) {
@@ -1351,6 +1359,7 @@ function killMob(m) {
     const key = m.kind === 'turkey' ? 'bowTurkey' : 'bowDeer';
     if (!count(key)) { state.counts[key] = 1; UI.log(count('bowTurkey') && count('bowDeer') ? 'A turkey and a deer, both with the bow. Dell will want to hear it.' : `Your first ${m.kind} with a bow. Dell would nod at that.`, 'quest'); }
   }
+  questEvent('kill', { kind: m.kind, bow: m.byBow });
   m.byBow = false;
   if (m.kind === 'raccoon' && state.quests.varmints === 1) bump('raccoons', 5, 'That is five raccoons. Go and tell Adam.');
   if (m.kind === 'bear' && state.quests.car === 3) { setStage('car', 4); UI.log('Old Blackjack is beaten. Ranger Hale should know.', 'quest'); }
@@ -1718,9 +1727,214 @@ Object.assign(QUESTS, {
     journal: (s) => s === DONE ? 'You helped Dr. Wren record what the river left.' : s ? `Dig up 3 pottery sherds (${Math.min(3, countItem('sherd'))}) and an arrowhead (${Math.min(1, countItem('arrowhead'))}) for Dr. Wren.` : 'An archaeologist is camped in the pasture west of the compound, along the two-track.',
   },
 });
+
+/* ---------- the story: three kinds of quest, and who sends you to whom ----------
+ * tier   1 beginner (teaches a skill, hands over a tool), 2 intermediate (needs
+ *        some skill, pays well), 3 advanced (needs a lot, pays enormously)
+ * needs  skill levels you must have before the person will ask you
+ * next   what they say as they send you on;  then = the quests that points to
+ * reward shown in the Quests tab
+ * on     things the quest counts while it is under way (fish caught, game killed...) */
+function questEvent(type, d) {
+  for (const [id, q] of Object.entries(QUESTS)) if (stage(id) > 0 && stage(id) < DONE && q.on && q.on[type]) q.on[type](d);
+}
+/* Add to a running total, and say so once when it reaches the target. */
+function tally(key, add, target, doneText, every = 0) {
+  const was = count(key), now = state.counts[key] = was + add;
+  if (was < target && now >= target) UI.log(doneText, 'quest');
+  else if (every && now < target && Math.floor(now / every) > Math.floor(was / every)) UI.log(`${Math.floor(now / every) * every} of ${target}.`, 'quest');
+}
+const has = (id, n) => Math.min(n, countItem(id));
+const everySkill = (xp) => { for (const sk of SKILLS) addXp(sk, xp); };
+
+Object.assign(QUESTS, {
+  /* ----- beginner ----- */
+  fence: {
+    npc: 'adam', after: 'wood',
+    offer: "You're the one who filled the woodpile? Then you can swing an axe, and I've got fence down from here to the river. Look for the posts that lean with the wire hanging slack. Carry a log, click the post, and you cut a new one and pull it tight. Mend three for me.",
+    accept: "I'll mend your fence.",
+    remind: () => `${Math.min(3, count('fences'))} of three mended. You need a log in your pack for each post. There are sagging stretches all along the pasture fences.`,
+    on: { fence() { bump('fences', 3, 'Three stretches mended. Adam will be glad of it.'); } },
+    ready: () => count('fences') >= 3,
+    finish() { give('toolbox'); give('coins', 50); addXp('Building', 120); },
+    done: "Tight as a banjo string. That's Building, and it's worth getting good at: Granddad has plans for somebody who can build. Take this toolbox. You'll want it sooner than you think.",
+    journal: (s) => s === DONE ? "You mended Adam's fence and learned to build." : s ? `Mend 3 sagging fences for Adam (a log and an axe each): ${Math.min(3, count('fences'))} of 3.` : 'Adam, at the furthest house west, needs somebody who can swing an axe.',
+  },
+  truck: {
+    npc: 'adam', after: 'fence',
+    offer: "That toolbox is for the truck. She's parked by the carport with the keys in her. Click her to climb in, click where you want to go, and press E to get out. Keep to the red dirt roads: rough ground shakes her to pieces, and when she quits you click her to fix her. Take her for a good run, six hundred metres or so, and bring her back in one piece. Or in pieces, I'm not particular.",
+    accept: "I'll take her for a run.",
+    remind: () => `You've done about ${Math.min(600, Math.round(count('driven')))} of 600 metres. The truck is by the carport. Roads are kinder to her than pasture.`,
+    on: { drive(d) { tally('driven', d.metres, 600, 'That is a good run. Adam will want to know she still goes.'); } },
+    ready: () => count('driven') >= 600,
+    finish() { give('pickaxe'); give('coins', 60); addXp('Driving', 150); },
+    done: "Still running? Then you drive better than I do. There's an old pickaxe that rides behind the seat. Keep it. The grey rocks along the river break up into good building stone, and there's iron in the hills.",
+    journal: (s) => s === DONE ? 'You learned to drive the ranch truck. Adam gave you a pickaxe.' : s ? `Drive the truck 600 metres: ${Math.min(600, Math.round(count('driven')))} so far. It is parked by the carport.` : 'Adam will show you the truck once his fence is mended.',
+  },
+  canoe: {
+    npc: 'mark',
+    offer: "See that red canoe at the landing below the house? Been in the family longer than I have. Nobody knows this ranch until they've seen it from the water. Click the canoe to push off, click the water to paddle, and press E at a bank to step out. Paddle a good five hundred metres of river and come tell me what you saw.",
+    accept: "I'll take the canoe out.",
+    remind: () => `About ${Math.min(500, Math.round(count('paddled')))} of 500 metres. The canoe is at the landing on the river, just below the main house.`,
+    on: { paddle(d) { tally('paddled', d.metres, 500, 'That is five hundred metres of river. Mark will want to hear about it.'); } },
+    ready: () => count('paddled') >= 500,
+    finish() { give('spinner', 3); give('coins', 40); addXp('Canoeing', 150); },
+    done: "Different place from down there, isn't it? Here, some spinners. There are fish out in the deep channel you will never reach from the bank, big flatheads. You can only get a line to them from the canoe.",
+    journal: (s) => s === DONE ? 'You learned to paddle the red canoe.' : s ? `Paddle the red canoe 500 metres: ${Math.min(500, Math.round(count('paddled')))} so far. It is at the landing below the house.` : "Mark, at his pond out east, says nobody knows the ranch until they've seen it from the river.",
+  },
+
+  /* ----- intermediate ----- */
+  dinner: {
+    npc: 'nana', after: 'fireflies',
+    tease: "I would dearly love to put on a proper Sunday dinner, sugar, but it wants a cook who will not burn it.",
+    offer: "The whole family is coming Sunday and I mean to feed them right. I need three grilled bass, two venison steaks, and twenty pecans for the pies. Cooked, mind you, on the smoker. I'm not cleaning fish at my age.",
+    accept: "I'll bring Sunday dinner.",
+    remind: () => `Grilled bass ${has('bass', 3)} of 3, venison steaks ${has('venison', 2)} of 2, pecans ${has('pecans', 20)} of 20. Bass like a lure, and they keep to the shady banks.`,
+    ready: () => countItem('bass') >= 3 && countItem('venison') >= 2 && countItem('pecans') >= 20,
+    finish() { removeItem('bass', 3); removeItem('venison', 2); removeItem('pecans', 20); give('jacket'); give('pie', 4); addXp('Cooking', 900); },
+    done: "Now that is a table. Your granddad wore this canvas jacket for thirty years of feeding cattle in the cold, and it has thirty more in it. He wants you to have it. And take some pie.",
+    journal: (s) => s === DONE ? "You put Sunday dinner on Nana's table." : s ? `Bring Nana 3 grilled bass (${has('bass', 3)}), 2 venison steaks (${has('venison', 2)}) and 20 pecans (${has('pecans', 20)}).` : 'Nana wants to put on a proper Sunday dinner.',
+  },
+  winter: {
+    npc: 'dell', after: 'hunt',
+    tease: "The smokehouse wants filling before the cold, but that is work for a hunter who makes his own arrows.",
+    offer: "The smokehouse is empty and winter is not far off. Four deer and four turkeys would see this place through to spring. With the bow, mind: a gun-shy herd is no use to anybody. You will go through arrows, so make your own.",
+    accept: "I'll fill the smokehouse.",
+    remind: () => `Deer ${Math.min(4, count('winterDeer'))} of 4, turkeys ${Math.min(4, count('winterTurkey'))} of 4, all with the bow. Whittle shafts from a log and fletch them with turkey feathers.`,
+    on: { kill(d) {
+      if (!d.bow) return;
+      if (d.kind === 'deer') bump('winterDeer', 4, 'Four deer for the smokehouse.');
+      if (d.kind === 'turkey') bump('winterTurkey', 4, 'Four turkeys for the smokehouse.');
+    } },
+    ready: () => count('winterDeer') >= 4 && count('winterTurkey') >= 4,
+    finish() { give('boots'); give('arrow', 40); give('coins', 150); addXp('Hunting', 1000); },
+    done: "That will do it. Nobody on this place goes hungry this winter, and that is your doing. These snake boots were mine. Where you will be hunting next, you will want them.",
+    journal: (s) => s === DONE ? 'You filled the smokehouse for winter.' : s ? `With the bow, bring down 4 deer (${Math.min(4, count('winterDeer'))}) and 4 turkeys (${Math.min(4, count('winterTurkey'))}).` : 'Dell is worried about the empty smokehouse.',
+  },
+  older: {
+    npc: 'wren', after: 'dig',
+    tease: "There are older things here than arrowheads, but they sit deep, and it takes a practised hand to know one from a rock.",
+    offer: "Arrowheads are a thousand years old, give or take. But people were hunting this valley with spears ten thousand years before anyone here drew a bow. Their points are long and heavy and very, very scarce. Find me one. I only want to draw it and write it down; it stays with you.",
+    accept: "I'll find a spear point.",
+    remind: "A spear point: long, heavy, flaked along both edges. Keep working the squares and the cut banks. It may take a good while.",
+    ready: () => countItem('spear_point') >= 1,
+    finish() { give('coins', 300); addXp('Archaeology', 1600); },
+    done: "Oh. Oh, look at it. Hold it up to the light. Eight thousand years, maybe more, and you are the first person to touch it since it was lost. I have it drawn. Keep it somewhere safe.",
+    journal: (s) => s === DONE ? 'You found a spear point far older than the arrowheads.' : s ? `Dig up a spear point for Dr. Wren to record. You have ${has('spear_point', 1)}.` : 'Dr. Wren believes there are much older things in the ground.',
+  },
+
+  /* ----- advanced ----- */
+  hundred: {
+    npc: 'mark', after: 'mark',
+    tease: "A hundred in a day. I still say nobody will ever do it again.",
+    offer: "All right. You can fish, I'll grant you. So here it is: a hundred, out of my pond, same as I did. I won't hold you to one day, I'm not cruel. But a hundred, counted, and none from anywhere else.",
+    accept: "A hundred. Start counting.",
+    remind: () => `${Math.min(100, count('hundredFish'))} of a hundred. Keep worms and a lure both on you, and empty your pack before you start.`,
+    on: { fish(d) { if (d.mark) tally('hundredFish', d.n, 100, "One hundred fish out of Mark's pond. Go and tell him.", 10); } },
+    ready: () => count('hundredFish') >= 100,
+    finish() { give('lucky_rod'); give('coins', 500); addXp('Fishing', 6000); },
+    done: "A hundred. I counted every one from this chair and I still don't believe it. Forty years I've told that story and now it's yours to tell. Take the rod. The real one, the one I used that day.",
+    journal: (s) => s === DONE ? "You caught a hundred fish out of Mark's pond, like Mark before you." : s ? `Catch 100 fish in Mark's pond: ${Math.min(100, count('hundredFish'))} of 100.` : 'Mark has one more bet, for a real fisherman.',
+  },
+  river: {
+    npc: 'mark', after: ['canoe', 'mark'],
+    tease: "There are things in that river I would not tell a beginner about.",
+    offer: "There are fish in that river older than you. Gar as long as a paddle, lying in the deep holes. Flatheads out in the channel that have broken every line I ever put on them. Bring three of each to the bank and you will have done what I never could. You will need the canoe for the flatheads.",
+    accept: "I'll bring them in.",
+    remind: () => `Gar ${Math.min(3, count('riverGar'))} of 3, flatheads ${Math.min(3, count('riverFlathead'))} of 3. Gar lie in the deep holes. Flatheads are only in the channel, from the canoe.`,
+    on: { fish(d) {
+      if (d.kind === 'gar') tally('riverGar', d.n, 3, 'Three gar.', 1);
+      if (d.kind === 'flathead') tally('riverFlathead', d.n, 3, 'Three flatheads.', 1);
+    } },
+    ready: () => count('riverGar') >= 3 && count('riverFlathead') >= 3,
+    finish() { give('coins', 800); addXp('Fishing', 5000); addXp('Canoeing', 2500); },
+    done: "Three and three. I have fished that river sixty years and never did it. You know that water better than anybody alive now, and I include myself.",
+    journal: (s) => s === DONE ? 'You brought the river monsters to the bank.' : s ? `Catch 3 gar (${Math.min(3, count('riverGar'))}) and 3 flathead catfish (${Math.min(3, count('riverFlathead'))}). Flatheads only bite from the canoe.` : 'Mark knows what lies in the deep water.',
+  },
+  cats: {
+    npc: 'dell', after: 'winter',
+    tease: "Something up on the overlook has been taking fawns. It is no job for a learner.",
+    offer: "Something has been taking fawns up on the overlook, and I have seen the tracks: a bobcat, a big one, and coyotes running behind to clean up. I am too slow for that hill now. Take the bow. One bobcat and three coyotes. They will come at you, so do not miss the first shot.",
+    accept: "I'll go up the hill.",
+    remind: () => `Bobcat ${Math.min(1, count('catsBobcat'))} of 1, coyotes ${Math.min(3, count('catsCoyote'))} of 3, with the bow. Eat before you go, and wear the boots.`,
+    on: { kill(d) {
+      if (!d.bow) return;
+      if (d.kind === 'bobcat') bump('catsBobcat', 1, 'The bobcat is down.');
+      if (d.kind === 'coyote') bump('catsCoyote', 3, 'Three coyotes.');
+    } },
+    ready: () => count('catsBobcat') >= 1 && count('catsCoyote') >= 3,
+    finish() { give('flint_arrow', 30); give('coins', 600); addXp('Hunting', 6000); },
+    done: "I heard them singing every night for a month, and last night, nothing. The deer will come back to that hill now. I have been saving these: stone points off this very ranch, on the best shafts I ever made. There is nothing more I can teach you.",
+    journal: (s) => s === DONE ? 'You cleared the overlook of what was hunting it.' : s ? `With the bow, bring down a bobcat (${Math.min(1, count('catsBobcat'))}) and 3 coyotes (${Math.min(3, count('catsCoyote'))}).` : 'Dell has seen tracks on the overlook.',
+  },
+  axe: {
+    npc: 'wren', after: 'older',
+    tease: "There is one thing in this ground I have looked for through nine summers.",
+    offer: "The people who lived on this bend cleared their fields with axes of ground and polished stone. Each one took weeks to make, and they were handed down like heirlooms. One was lost here. I have found the chips from sharpening it and never the axe. You have the hands for this now. Find it.",
+    accept: "I'll find the axe.",
+    remind: "A stone axe head: smooth, heavy, polished, with a ground edge. It is the rarest thing in this ground. Do not lose heart.",
+    ready: () => countItem('stone_axe') >= 1,
+    finish() { give('coins', 1500); addXp('Archaeology', 8000); },
+    done: "Nine summers. Nine. And there it is in your hand. Feel the edge: somebody ground that on a river rock, a little every evening, for a month. I will write this up and your name goes on it beside mine. It belongs here, with you.",
+    journal: (s) => s === DONE ? 'You found the stone axe Dr. Wren searched nine summers for.' : s ? `Dig up the stone axe head. You have ${has('stone_axe', 1)}.` : 'Dr. Wren has one last thing to find.',
+  },
+  ranch: {
+    npc: 'granddad',
+    offer: "Sit down a minute. I have watched you this whole time. You fed us, kept us warm, built my cabin, and done things on this place that I only ever heard stories about. Everybody here says the same of you. So I have one more thing to ask, and it is not a chore. Walk up to the Prettiest Place with me in your mind, look at all of it, and tell me you will look after it.",
+    accept: "I'll look after it, Granddad.",
+    remind: "Go on up to the cabin and look at it all. Then come back and tell me.",
+    start() { state.counts.sawRanch = 0; },
+    ready: () => count('sawRanch') >= 1,
+    finish() { give('coins', 2500); give('pie', 5); everySkill(2000); },
+    done: "Then it is settled. The ranch is yours. Not on paper yet, Nana will see to the paper. But it is yours, and it has been since the day you came up the road. Now go on, there's daylight left.",
+    journal: (s) => s === DONE ? 'Granddad has given the ranch into your keeping.' : s ? (count('sawRanch') ? 'You have looked over the ranch. Go back to Granddad.' : 'Go up to your cabin at the Prettiest Place and rest there a while.') : 'When you have done right by everyone on the ranch, Granddad will have one last thing to say.',
+  },
+});
+QUESTS.ranch.after = Object.keys(QUESTS).filter(id => id !== 'ranch');
+QUESTS.mark.on = { fish(d) { if (d.mark) for (let i = 0; i < d.n; i++) bump('markFish', 10, 'That makes ten. Mark will want to hear about it.'); } };
+QUESTS.car.finish = () => { give('ranger_hat'); give('bush_hook'); give('coins', 600); addXp(state.style, 4000); };
+QUESTS.car.done = "You beat Old Blackjack? I'd not have believed it. The forest is safer for it. Wear this hat, you've earned it. And take this bush hook: it has cleared more of this forest than any man.";
+QUESTS.car.tease = "There is something up on the overlook I want looked at, but that hill is no place for anyone who cannot fight.";
+QUESTS.varmints.finish = () => { give('machete'); give('coins', 80); addXp(state.style, 500); };
+QUESTS.varmints.tease = "Something is at my pecans, and it bites.";
+QUESTS.mark.tease = "Everybody who comes out here says they can fish.";
+QUESTS.cabin.finish = () => { give('coins', 400); addXp('Building', 600); give('pie', 2); give('felling_axe'); };
+QUESTS.cabin.done += " And this is my felling axe. I cut the first road into this place with it.";
+QUESTS.cabin.tease = "I have a job in mind that I have waited forty years on, and I will wait until you can do it right.";
+QUESTS.mark.journal = ((old) => (s) => s ? old(s) : 'Mark, at his pond out east, has a bet for you.')(QUESTS.mark.journal);
+
+/* tier, levels needed, the send-off, who it points to, and the reward as the Quests tab shows it */
+const STORY = {
+  supper:    [1, null, "When you've a minute, ask me about the woodpile. And look in on Nana in the kitchen. She's been asking after you.", ['wood', 'fireflies'], '60 coins, Cooking experience'],
+  wood:      [1, null, "Adam has fence down all over and could use a hand that knows an axe. His house is the furthest west. And those fool dogs are out again, so ask me about them.", ['fence', 'dogs'], 'A good axe'],
+  fireflies: [1, null, "Now go and see Dell, by the equipment shed. He taught your daddy to hunt and he has been wanting to teach you.", ['hunt', 'dinner'], "Nana's pecan pie"],
+  fence:     [1, null, "Next I'll show you the truck. Ask me when you're ready.", ['truck'], 'A toolbox'],
+  truck:     [1, null, "Mark keeps a red canoe at the landing. Go see him at his pond out east: that's the other way to get around this place.", ['canoe'], 'A pickaxe'],
+  dogs:      [1, null, "One of them was out at Mark's pond, wasn't he? Mark is out there most days. Ask him about the canoe.", ['canoe'], 'Work gloves, 100 coins'],
+  hunt:      [1, null, "There is a woman digging in the west pasture, a Dr. Wren. She knows all about those stone points. Go and see her.", ['dig', 'winter'], 'A bow and arrows'],
+  dig:       [1, null, "The cut banks along the river are best reached by water. Mark, at the east pond, can put you in the red canoe.", ['canoe', 'older'], "Dr. Wren's trowel"],
+  canoe:     [1, null, "When your fishing is up to it, come back to me. I have a bet for you.", ['mark'], 'Spinner lures'],
+  mark:      [2, { Fishing: 5 }, "Adam is losing his pecans to raccoons, if you can handle yourself. And when you can really fish, come back and we will talk about the hundred.", ['varmints', 'hundred', 'river'], 'A spinning rod'],
+  varmints:  [2, { Attack: 5, Strength: 5 }, "If you liked that, Ranger Hale up at the red gate has something worse on his mind. Get strong first.", ['car'], 'A machete, 80 coins'],
+  dinner:    [2, { Cooking: 10, Fishing: 10 }, "Dell says the smokehouse is empty for winter. He would be glad of the help.", ['winter'], "Granddad's canvas jacket"],
+  winter:    [2, { Hunting: 8, Crafting: 5 }, "There are cats and coyotes up on the overlook. When you are a real hunter, come back to me.", ['cats'], 'Snake boots, 40 arrows'],
+  cabin:     [2, { Building: 5, Woodcutting: 10 }, "There is one more thing I mean to ask you, when you have done right by everybody else on this place.", ['ranch'], 'A felling axe, 400 coins, and a cabin of your own'],
+  older:     [2, { Archaeology: 15 }, "There is a polished stone axe somewhere in this ground. When you are good enough, come and ask me about it.", ['axe'], '300 coins, a lot of Archaeology experience'],
+  car:       [3, { Attack: 15, Strength: 15, Defence: 12 }, "Your granddad will want to hear about this.", ['ranch'], "The ranger's hat, a bush hook, 600 coins"],
+  hundred:   [3, { Fishing: 25 }, "Go and tell your granddad. He was there the first time.", ['ranch'], "Mark's own rod, the best there is"],
+  river:     [3, { Fishing: 30, Canoeing: 15 }, "Tell your granddad. He will not believe it either.", ['ranch'], '800 coins, a great deal of Fishing and Canoeing experience'],
+  cats:      [3, { Hunting: 20 }, "Go and tell your granddad the hill is quiet.", ['ranch'], '30 stone-tipped arrows, 600 coins'],
+  axe:       [3, { Archaeology: 25 }, "Show it to your granddad. It was on his land all along.", ['ranch'], '1,500 coins, a great deal of Archaeology experience'],
+  ranch:     [3, null, '', [], 'The ranch'],
+};
+const QUEST_ORDER = Object.keys(STORY);
+for (const [id, [tier, needs, next, then, reward]] of Object.entries(STORY)) Object.assign(QUESTS[id], { tier, needs, next, then, reward });
 const text = (t) => (typeof t === 'function' ? t() : t);
 const questsOf = (npcId) => Object.entries(QUESTS).filter(([, q]) => q.npc === npcId);
-const available = ([id, q]) => stage(id) === 0 && (!q.after || stage(q.after) === DONE);
+const available = ([id, q]) => stage(id) === 0 && [].concat(q.after || []).every(a => stage(a) === DONE);
+const lacking = (q) => Object.entries(q.needs || {}).filter(([sk, lv]) => level(sk) < lv);       // skills not yet high enough
+const offered = (e) => available(e) && !lacking(e[1]).length;
+const needText = (q) => lacking(q).map(([sk, lv]) => `${sk} level ${lv} (you are ${level(sk)})`).join(', ').replace(/, ([^,]*)$/, ' and $1');
 const active = ([id]) => stage(id) > 0 && stage(id) < DONE;
 
 function talkTo(npc) {
@@ -1736,12 +1950,13 @@ function talkTo(npc) {
   const mine = questsOf(npc.id);
   for (const [id, q] of mine) {                          // anything to hand in?
     if (!active([id])) continue;
-    if (q.ready()) { q.finish(); setStage(id, DONE); return UI.dialog(npc.name, q.done, [{ label: 'Thank you.' }]); }
+    if (q.ready()) { q.finish(); setStage(id, DONE); return UI.dialog(npc.name, q.done + (q.next ? '\n\n' + q.next : ''), [{ label: 'Thank you.' }]); }
     const said = q.talk && q.talk(stage(id));
     if (said) return UI.dialog(npc.name, said, [{ label: "I'll be careful." }]);
   }
-  const doing = mine.find(active), next = mine.find(available), opts = [];
+  const doing = mine.find(active), next = mine.find(offered), later = mine.find(e => available(e) && lacking(e[1]).length), opts = [];
   let words = npc.chat;
+  if (later && !next) words = (later[1].tease || 'I have something in mind for you, but you are not ready for it yet.') + ` Come back with ${needText(later[1])}.`;
   if (doing) words = text(doing[1].remind);
   if (next && !doing) {
     words = next[1].offer;
@@ -1764,14 +1979,18 @@ function npcMark(npc) {
   const mine = questsOf(npc.id);
   if (npc.id === 'granddad' && !state.kit) return '!';
   if (mine.some(([id, q]) => active([id]) && (q.ready() || (q.talk && stage(id) === 2)))) return '?';
-  if (mine.some(available) && !mine.some(active)) return '!';
+  if (mine.some(offered) && !mine.some(active)) return '!';
   return '';
 }
 
 function questList() {
-  return Object.entries(QUESTS).map(([id, q]) => {
-    const s = stage(id);
-    return { name: QUEST_NAMES[id], status: s === DONE ? 'done' : s ? 'active' : '', text: q.journal(s) };
+  const hinted = new Set(['supper']);                      // quests somebody has pointed you towards
+  for (const [id, q] of Object.entries(QUESTS)) if (stage(id) === DONE) for (const t of q.then || []) hinted.add(t);
+  return QUEST_ORDER.map((id) => {
+    const q = QUESTS[id], s = stage(id), open = available([id, q]);
+    return { name: QUEST_NAMES[id], tier: q.tier, status: s === DONE ? 'done' : s ? 'active' : '', text: q.journal(s), reward: q.reward,
+             needs: s ? [] : Object.entries(q.needs || {}).map(([sk, lv]) => ({ skill: sk, level: lv, ok: level(sk) >= lv })),
+             suggested: !s && hinted.has(id) && open };
   });
 }
 

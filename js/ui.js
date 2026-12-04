@@ -232,9 +232,22 @@ export const UI = {
 
     if (this.tab === 'quests') {
       body.appendChild(el('h3', '', 'Quests'));
-      for (const q of g.questList()) {
-        body.appendChild(el('div', 'qrow ' + q.status, `<b>${q.name}</b><span class="small">${q.text}</span>`));
-      }
+      const all = g.questList();
+      const TIERS = [['Beginner', 'Learning the ranch. These teach you how things work and give you your tools.'],
+                     ['Intermediate', 'Earning your keep. You need some skill first, and they pay well.'],
+                     ['Advanced', 'The stuff of stories. Hard, and worth it.']];
+      TIERS.forEach(([title, blurb], i) => {
+        const mine = all.filter(q => q.tier === i + 1);
+        body.appendChild(el('div', 'qtier', `${title} <span>${mine.filter(q => q.status === 'done').length} of ${mine.length}</span>`));
+        body.appendChild(el('div', 'small qblurb', blurb));
+        for (const q of mine) {
+          const locked = q.needs.some(n => !n.ok);
+          let html = `<b>${q.suggested && !locked ? '\u279c ' : ''}${q.name}</b><span class="small">${q.text}</span>`;
+          if (q.needs.length) html += `<span class="small qneeds">Needs ` + q.needs.map(n => `<i class="${n.ok ? 'ok' : 'no'}">${n.skill} ${n.level}</i>`).join(', ') + '</span>';
+          if (q.status !== 'done' && q.reward) html += `<span class="small qreward">Reward: ${q.reward}</span>`;
+          body.appendChild(el('div', 'qrow ' + q.status + (locked ? ' locked' : ''), html));
+        }
+      });
     }
 
     if (this.tab === 'gear') {
@@ -304,6 +317,7 @@ export const UI = {
         '<b>Night</b> falls every so often. Sleep in a bed to skip to morning.',
         '<b>Music:</b> the tune changes with where you are and what you are doing. Pick tunes, change the volume or turn it off in the <b>\u266a</b> tab, or press <b>M</b>.',
         'Talk to <b>Granddad</b> by the house to get started.',
+        '<b>Quests</b> come in three kinds. Beginner ones teach you the ranch and hand you your tools. Intermediate and advanced ones need skill levels first: the Quests tab shows what each needs and what it pays. When you finish one, the person tells you who to see next (marked \u279c).',
         'The game saves by itself.',
       ].join('<br><br>')));
       const change = el('button', '', 'Change my look');

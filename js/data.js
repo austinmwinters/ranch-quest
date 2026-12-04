@@ -39,6 +39,7 @@ export const ITEMS = {
   felling_axe:  { name: 'Felling axe', icon: '🪓', value: 500, tool: ['axe', 0.3], examine: 'Drops a pine in no time.' },
   cane_pole:    { name: 'Cane pole', icon: '🎣', value: 10, tool: ['rod', 0], examine: 'A cane pole, a hook and a cork.' },
   spinning_rod: { name: 'Spinning rod', icon: '🎣', value: 200, tool: ['rod', 0.2], examine: "Mark's lucky rod." },
+  lucky_rod:    { name: "Mark's hundred-fish rod", icon: '🎣', value: 0, tool: ['rod', 0.4], examine: 'The rod that caught a hundred in a day. Twice now.' },
   pickaxe:      { name: 'Old pickaxe', icon: '⛏️', value: 40, tool: ['pick', 0], examine: 'For breaking rock.' },
 
   knife:        { name: 'Pocket knife', icon: '🔪', value: 10, equip: ['weapon', 2, 2, 0], examine: 'Every ranch kid has one.' },
@@ -115,6 +116,7 @@ export const ITEMS = {
 Object.assign(SKILL_ICON, SKILL_ICONS);
 // Swap in the drawn pictures from icons.js (the emoji above are only a fallback).
 for (const id in ITEMS) if (ICONS[id]) ITEMS[id].icon = ICONS[id];
+ITEMS.lucky_rod.icon = ITEMS.spinning_rod.icon;
 
 /* What each raw fish or meat needs to be cooked, and the experience it gives. */
 export const COOKING = { bluegill: [1, 25], perch: [1, 28], rabbit: [1, 30], turkey: [3, 40], venison: [6, 55],
@@ -237,7 +239,11 @@ export const CABIN = [
 
 export const QUEST_NAMES = {
   supper: 'Supper Time', wood: 'Winter Wood', dogs: 'Round Up the Dogs',
-  mark: 'A Hundred in a Day', varmints: 'Pecan Thieves', car: 'The Old Car',
+  mark: "Ten Out of Mark's Pond", varmints: 'Pecan Thieves', car: 'The Old Car',
+  fence: 'Good Fences', truck: 'Keys Are in It', canoe: 'The Red Canoe',
+  dinner: 'Sunday Dinner', winter: 'Meat for Winter', older: 'Older Than Arrowheads',
+  hundred: 'A Hundred in a Day', river: 'River Monsters', cats: 'What Hunts the Overlook', axe: 'The Oldest Thing in the Ground',
+  ranch: 'The Ranch Is Yours',
   cabin: 'A Cabin at the Prettiest Place', fireflies: 'A Jar of Fireflies', hunt: "Dell's Way", dig: 'What the River Left',
 };
 
