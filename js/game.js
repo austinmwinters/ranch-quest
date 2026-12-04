@@ -66,6 +66,8 @@ function loadState() {
 function saveState() {
   state.x = player.x; state.z = player.z;
   if (afloat && canoe) state.canoe = { x: canoe.x, z: canoe.z, turn: canoe.model.rotation.y };
+  if (driving && truck) state.truck = { x: truck.x, z: truck.z, turn: truck.model.rotation.y };
+  state.riding = afloat ? 'canoe' : driving ? 'truck' : '';        // so a reload puts you back in the seat
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
 }
 
@@ -2303,6 +2305,17 @@ async function start() {
 
   UI.init({ get state() { return state; }, invClick, invMenu, unequip, bonuses, combatLevel, questList, buy, resetGame, openCreator, toggleRun, moveItem });
   refresh();
+  // If the page was reloaded while paddling or driving, carry on from the seat.
+  if (state.riding === 'canoe' && canoe) launch();
+  else if (state.riding === 'truck' && truck && !state.truckBroken) getIn();
+  // A canoe left adrift where no bank is in reach (an older save) is brought to the bank nearest you, or back to the landing.
+  if (canoe && !afloat && waterLevel(canoe.x, canoe.z) > ground(canoe.x, canoe.z) + 0.1 && !nearestLand(canoe.x, canoe.z, 4)) {
+    const w = nearestWater(player.x, player.z, 40), home = world.props.find(q => q.type === 'canoe');
+    canoe.x = w ? w.x : home.x; canoe.z = w ? w.z : home.z;
+    state.canoe = { x: canoe.x, z: canoe.z, turn: canoe.model.rotation.y };
+    floatCanoe();
+    UI.log(w ? 'The canoe has drifted in to the bank beside you.' : 'Somebody has pulled the canoe back up at the landing.');
+  }
   resize();
   addEventListener('beforeunload', saveState);
   document.getElementById('loading').remove();
